@@ -2,7 +2,7 @@
 
 Toutes les modifications notables apportées à ce projet sont documentées dans ce fichier.
 
-## [Non publié]
+## [1.18.2] - 2026-12-20
 
 ### 🛡️ Corrections de fiabilité des brouillons IA
 
