@@ -424,3 +424,12 @@
   background-color: #1e3a29;
   color: #81c995;
 }
+
+/* Questions sans réponse apparues depuis votre dernier passage */
+.pe-ligne-nouvelle {
+  box-shadow: inset 4px 0 0 #f29900;
+}
+
+.pe-nouvelles-questions {
+  font-weight: 600;
+}

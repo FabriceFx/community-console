@@ -499,6 +499,46 @@ function monterConsoleListeEtFil() {
     check('l\'IA est prévenue qu\'elle ne lit qu\'un extrait', liste.appelsGeneration.every((a) => a.extraitSeul === true), (v) => v === true);
   }
 
+  console.log('\n6. Veille : questions sans réponse apparues depuis le dernier passage');
+  {
+    const LISTE = '/s/community/forum/553472';
+    const ouvrir = async (memoire, preparer) => {
+      const liste = monterConsoleListeEtFil();
+      liste.documentSimule.title = 'Communauté';
+      if (memoire) liste.localStore.questionsVues = memoire;
+      if (preparer) preparer(liste);
+      liste.ctx.initTracker();
+      await new Promise((r) => setTimeout(r, 30));
+      return liste;
+    };
+    const compteur = (l) => l.documentSimule.getElementById('pe-new-questions').textContent;
+    const hier = Date.now() - 24 * 3600 * 1000;
+
+    const premiere = await ouvrir(null);
+    check('première visite : rien n\'est annoncé', compteur(premiere) + premiere.documentSimule.title, (t) => t === 'Communauté');
+    check('mais les 4 questions ouvertes sont retenues',
+      Object.keys(premiere.localStore.questionsVues.vues).sort().join(), (s) => s === '5001,5006,5007,5099');
+
+    const memoire = () => ({ vues: { 5001: hier }, listes: { [LISTE]: hier } });
+    const retour = await ouvrir(memoire(), (l) => { l.conteneurListe._enfants[7].innerText += '\n2 réponses'; });
+    check('2 nouvelles annoncées (déjà vue et déjà répondue écartées)', compteur(retour), (t) => /^🔔 2 /.test(t));
+    check('visible dans le titre de l\'onglet', retour.documentSimule.title, (t) => t === '(2) Communauté');
+    check('lignes repérées', retour.conteneurListe.querySelectorAll('.pe-ligne-nouvelle').length, (n) => n === 2);
+    check('non retenues tant que vous êtes absent', '5006' in retour.localStore.questionsVues.vues, (v) => v === false);
+    retour.ctx.initTracker();
+    await new Promise((r) => setTimeout(r, 10));
+    check('compte et titre stables d\'un passage à l\'autre', compteur(retour) + retour.documentSimule.title, (t) => /^🔔 2 .*\(2\) Communauté$/.test(t));
+
+    retour.ctx.marquerQuestionsVues();
+    await new Promise((r) => setTimeout(r, 10));
+    check('à votre retour : titre rétabli', retour.documentSimule.title, (t) => t === 'Communauté');
+    check('et questions retenues', ['5006', '5007'].every((id) => id in retour.localStore.questionsVues.vues), (v) => v === true);
+    check('le compteur reste lisible', compteur(retour), (t) => /^🔔 2 /.test(t));
+
+    const repondu = await ouvrir(memoire(), (l) => { l.localStore.filsRepondus = { 5006: hier }; });
+    check('un fil où vous avez répondu n\'est pas annoncé', compteur(repondu), (t) => /^🔔 2 /.test(t) && !repondu.conteneurListe._enfants.some((e) => e.classList && e.classList.contains('pe-ligne-nouvelle') && e.innerText.startsWith('Codes SMS')));
+  }
+
   console.log('\n' + (fails === 0 ? 'Tous les tests passent.' : fails + ' test(s) en échec.'));
   process.exit(fails ? 1 : 0);
 })();

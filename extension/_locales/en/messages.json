@@ -181,5 +181,6 @@
   "tipDraft": { "message": "Fast: Gemini or Claude answers from memory, without searching. Check links and menu names." },
   "tipSourced": { "message": "More thorough: searches official help and checks links, via your WebApp. Still review the content." },
   "optAutoRefreshLabel": { "message": "Refresh the forum page every (minutes, 0 = never)" },
-  "optAutoRefreshHint": { "message": "Only after 2 minutes without activity. Never during a generation, or while the editor contains text." }
+  "optAutoRefreshHint": { "message": "Only after 2 minutes without activity. Never during a generation, or while the editor contains text." },
+  "newUnanswered": { "message": "unanswered question(s) not seen yet" }
 }

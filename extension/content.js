@@ -2650,6 +2650,117 @@ async function executerPreGenerationListe() {
   return { generes: generes, dejaPrets: dejaEnCache.length, ignores: ignores, interrompu: interrompuParUtilisateur };
 }
 
+// ============================================================================
+// Veille des questions sans réponse
+// ============================================================================
+
+const DUREE_MEMOIRE_QUESTIONS_MS = 30 * 24 * 60 * 60 * 1000;
+
+// La Console affiche sa liste en plusieurs fois. Passé ce délai, une ligne qui apparaît
+// vient d'un défilement : c'est une question ancienne, pas une nouveauté.
+const FENETRE_AFFICHAGE_LISTE_MS = 10 * 1000;
+
+const veilleQuestions = { cle: '', debut: 0, premiereVisite: false, vues: null, repondus: {}, nouvelles: new Set(), signalees: false };
+
+/**
+ * Indique si une ligne de la liste est une question ouverte à laquelle personne n'a répondu.
+ * @param {{id: string, texteLigne: string, exclusion: {exclu: boolean}}} fil
+ * @returns {boolean}
+ */
+function estQuestionSansReponse(fil) {
+  return !fil.exclusion.exclu && !veilleQuestions.repondus[fil.id] &&
+    !/(^|[^\d])[1-9]\d*\s*(réponses?|replies|reply|answers?)/i.test(fil.texteLigne.replace(/\u00a0/g, ' '));
+}
+
+/**
+ * Ajoute des questions à celles déjà vues, en relisant le stockage : un autre onglet a pu
+ * y écrire depuis. La liste est notée aussi, pour reconnaître sa première visite.
+ * @param {Array<string>} ids
+ * @returns {Promise<void>}
+ */
+async function retenirQuestionsVues(ids) {
+  ids.forEach((id) => { veilleQuestions.vues[id] = Date.now(); });
+  const cle = veilleQuestions.cle;
+  const { questionsVues } = await getStorage(['questionsVues']);
+  const memoire = questionsVues || {};
+  const limite = Date.now() - DUREE_MEMOIRE_QUESTIONS_MS;
+  const vues = Object.fromEntries(Object.entries(memoire.vues || {}).filter(([, vueLe]) => vueLe > limite));
+  ids.forEach((id) => { vues[id] = Date.now(); });
+  try {
+    chrome.storage.local.set({ questionsVues: { vues, listes: Object.assign({}, memoire.listes, { [cle]: Date.now() }) } });
+  } catch (e) {
+    // Extension rechargée : l'actualisation de la page rétablira le stockage
+  }
+}
+
+/**
+ * Affiche ou retire le nombre de questions en tête du titre de l'onglet : c'est la seule
+ * chose visible quand le forum est ouvert en arrière-plan.
+ * @param {number} nombre
+ */
+function marquerTitreOnglet(nombre) {
+  const titre = String(document.title || '').replace(/^\(\d+\) /, '');
+  const voulu = nombre > 0 ? '(' + nombre + ') ' + titre : titre;
+  if (document.title !== voulu) document.title = voulu;
+}
+
+/**
+ * Repère dans la liste affichée les questions sans réponse jamais vues, et les signale.
+ * @param {Array<Object>} fils Les fils lus dans la liste
+ * @returns {Promise<void>}
+ */
+async function surveillerQuestions(fils) {
+  const cle = window.location.pathname + (window.location.search || '');
+  if (veilleQuestions.cle !== cle) {
+    Object.assign(veilleQuestions, { cle, debut: Date.now(), vues: null, nouvelles: new Set(), signalees: false });
+    const { questionsVues } = await getStorage(['questionsVues']);
+    const repondus = await lireFilsRepondus();
+    if (veilleQuestions.cle !== cle) return;
+    const memoire = questionsVues || {};
+    // Première visite d'une liste : tout y serait « nouveau », donc rien ne le serait
+    veilleQuestions.premiereVisite = !(memoire.listes || {})[cle];
+    veilleQuestions.repondus = repondus;
+    veilleQuestions.vues = Object.assign({}, memoire.vues);
+  }
+  if (!veilleQuestions.vues) return;
+
+  const inconnues = fils.filter((f) => estQuestionSansReponse(f) &&
+    !veilleQuestions.vues[f.id] && !veilleQuestions.nouvelles.has(f.id));
+  const enSilence = veilleQuestions.premiereVisite || veilleQuestions.signalees ||
+    Date.now() - veilleQuestions.debut > FENETRE_AFFICHAGE_LISTE_MS;
+
+  if (inconnues.length && enSilence) {
+    retenirQuestionsVues(inconnues.map((f) => f.id));
+  } else {
+    inconnues.forEach((f) => veilleQuestions.nouvelles.add(f.id));
+  }
+
+  const nombre = veilleQuestions.nouvelles.size;
+  // Par classe et non par pastille : le texte d'une pastille serait lu comme l'extrait
+  fils.forEach((f) => {
+    if (f.ligne && veilleQuestions.nouvelles.has(f.id)) f.ligne.classList.add('pe-ligne-nouvelle');
+  });
+  const compteur = document.getElementById('pe-new-questions');
+  if (compteur) {
+    const texte = nombre ? '🔔 ' + nombre + ' ' + libelleUi('newUnanswered', 'question(s) sans réponse pas encore vue(s)') : '';
+    // N'écrire qu'au changement : chaque écriture est une mutation qui relance l'observateur
+    if (compteur.textContent !== texte) compteur.textContent = texte;
+  }
+  if (!veilleQuestions.signalees) marquerTitreOnglet(nombre);
+}
+
+/**
+ * Considère les nouvelles questions comme vues dès que vous revenez sur la liste. Tant que
+ * vous êtes absent, elles restent signalées d'une actualisation à l'autre. Le repère de
+ * ligne et le compteur demeurent jusqu'à la prochaine, pour vous laisser les retrouver.
+ */
+function marquerQuestionsVues() {
+  if (veilleQuestions.signalees || !veilleQuestions.nouvelles.size) return;
+  veilleQuestions.signalees = true;
+  marquerTitreOnglet(0);
+  retenirQuestionsVues(Array.from(veilleQuestions.nouvelles));
+}
+
 /**
  * Injecte la barre « Préparer les brouillons » en tête de liste lorsqu'une liste de fils
  * est affichée à l'écran, et synchronise les pastilles existantes (F5).
@@ -2665,6 +2776,7 @@ function initialiserPreGenerationListe() {
   synchroniserPastillesDepuisCache(fils);
 
   if (document.getElementById('pe-list-pregen-bar')) {
+    surveillerQuestions(fils);
     return;
   }
 
@@ -2708,11 +2820,19 @@ function initialiserPreGenerationListe() {
   barre.appendChild(btnStop);
   barre.appendChild(statut);
 
+  const nouvelles = document.createElement('span');
+  nouvelles.id = 'pe-new-questions';
+  nouvelles.className = 'pe-statut-liste pe-nouvelles-questions';
+  nouvelles.setAttribute('role', 'status');
+  barre.appendChild(nouvelles);
+
   if (typeof conteneurListe.insertBefore === 'function') {
     conteneurListe.insertBefore(barre, premiereLigne);
   } else {
     conteneurListe.appendChild(barre);
   }
+
+  surveillerQuestions(fils);
 }
 
 // Raccourcis clavier configurables (ex. Alt+1 à Alt+6) pour insérer une réponse type (F2).
@@ -3008,7 +3128,10 @@ if (globalThis.PE_MODELES && typeof setInterval === 'function') {
   }
   // En capture : la Console interrompt la propagation de certains événements
   ['keydown', 'pointerdown', 'pointermove', 'wheel', 'scroll'].forEach((type) => {
-    document.addEventListener(type, () => { etatActualisation.activiteLe = Date.now(); }, { capture: true, passive: true });
+    document.addEventListener(type, () => {
+      etatActualisation.activiteLe = Date.now();
+      marquerQuestionsVues();
+    }, { capture: true, passive: true });
   });
   setInterval(() => actualiserSiPossible(Date.now()), CADENCE_VERIFICATION_ACTUALISATION_MS);
 }
@@ -3046,6 +3169,8 @@ function reinitialiserEtatDuFil() {
   brouillonDejaInsereSurCeFil = false;
   generationBrouillonEnCours = false;
   filDejaRepondu = false;
+  if (veilleQuestions.nouvelles.size) marquerTitreOnglet(0);
+  Object.assign(veilleQuestions, { cle: '', vues: null, nouvelles: new Set(), signalees: false });
   diagnosticAffiche = false;
   tentativesDiagnostic = 0;
   analyseTerminee = false;

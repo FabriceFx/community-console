@@ -181,5 +181,6 @@
   "tipDraft": { "message": "Rapide : Gemini ou Claude répond de mémoire, sans recherche. Vérifiez les liens et les noms de menus." },
   "tipSourced": { "message": "Plus complet : recherche dans l'aide officielle et contrôle des liens, via votre WebApp. Le contenu reste à relire." },
   "optAutoRefreshLabel": { "message": "Actualiser la page du forum toutes les (minutes, 0 = jamais)" },
-  "optAutoRefreshHint": { "message": "Seulement après 2 minutes sans activité. Jamais pendant une génération, ni si un texte est en cours dans l'éditeur." }
+  "optAutoRefreshHint": { "message": "Seulement après 2 minutes sans activité. Jamais pendant une génération, ni si un texte est en cours dans l'éditeur." },
+  "newUnanswered": { "message": "question(s) sans réponse pas encore vue(s)" }
 }
