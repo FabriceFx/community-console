@@ -133,6 +133,31 @@ console.log('\nLe badge reste la source de vérité, quelle que soit la mise en 
 check('demandeur identifié malgré deux cartes à son nom', trouverDemandeur(messages), v => v === 'User 16095068134704039798');
 check('le Product Expert n\'est jamais pris pour le demandeur', trouverDemandeur(messages), v => v !== 'Fabrice_Fx');
 
+console.log('\nCorps de question perdu : avatar cliquable et lignes prises pour de l\'interface');
+{
+  // Avatar ET nom mènent au même profil : deux liens pour un seul message
+  const carteAvatar = faireElement('div', null, [
+    faireElement('div', null, [
+      faireElement('a', '', [], '/s/community/user/333'),
+      faireElement('a', 'Nadia', [], '/s/community/user/333')
+    ]),
+    faireElement('span', "Auteur d'origine"),
+    faireElement('div', "Locked out of my account since yesterday, the recovery phone is no longer mine.")
+  ]);
+  const page = faireElement('div', null, [carteAvatar, carteFabrice]);
+  const avant = sandbox.document.querySelectorAll;
+  sandbox.document.querySelectorAll = () => page.querySelectorAll('user');
+  const lus = extraireFilStructure();
+  sandbox.document.querySelectorAll = avant;
+  carteFabrice.parentElement = racine;
+  check('carte avec avatar cliquable lue', lus.length, n => n === 2);
+  check('corps commençant par « Locked » conservé', lus[0] && lus[0].text, t => !!t && t.includes('Locked out of my account'));
+  check('« J\'ai la même question que… » conservé',
+    nettoyerCorpsMessage("J'ai la même question que mon voisin sur Gmail", ''), t => t.length > 0);
+  check('« Verrouillé », « Locked » et compteurs seuls toujours retirés',
+    nettoyerCorpsMessage("Verrouillé\nLocked\n25 vues\n1 réponse\nJ'ai la même question (0)", ''), t => t === '');
+}
+
 console.log('\nIsolement de la relance');
 const r = isolerRelanceStructuree(messages, 'Fabrice_Fx', '');
 check('méthode fiable retenue', r.fiable, v => v === true);

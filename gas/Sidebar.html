@@ -58,7 +58,11 @@
       font-weight: 500;
     }
     
-    input[type="password"] {
+    input[type="password"],
+    input[type="text"],
+    input[type="url"] {
+      width: 100%;
+      box-sizing: border-box;
       padding: 10px 12px;
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -67,7 +71,10 @@
       transition: all 0.2s;
     }
     
-    input[type="password"]:focus {
+    input[type="password"]:focus,
+    input[type="text"]:focus,
+    input[type="url"]:focus,
+    textarea.closing-input:focus {
       outline: none;
       border-color: var(--primary);
       box-shadow: 0 0 0 2px rgba(26,115,232,0.2);
@@ -197,7 +204,7 @@
       </div>
       
       <label for="modelName" style="margin-top:8px;">Modèle à utiliser</label>
-      <input type="text" id="modelName" placeholder="ex: gemini-3.7-flash">
+      <input type="text" id="modelName" placeholder="ex: gemini-3.8-flash">
 
       <button id="saveBtn" onclick="saveSettings()" style="margin-top:8px;">
         <span id="btnText">Sauvegarder</span>
@@ -234,6 +241,19 @@
       <label for="signature">Nom affiché en fin de message</label>
       <input type="text" id="signature" placeholder="ex. Fabrice">
       <div id="signatureStatus" class="status"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Site de ressources complémentaire</h2>
+    <p>Votre site ou blog d'articles techniques. Gemini ne citera une page que si la recherche y trouve un article ou un outil répondant directement au problème posé — jamais la page d'accueil, jamais de façon systématique.</p>
+    <p class="hint">Optionnel. Laissez vide pour limiter les sources au Centre d'aide Google.</p>
+
+    <div class="input-group">
+      <label for="referenceSite">Domaine ou adresse du site</label>
+      <input type="url" id="referenceSite" placeholder="ex. https://exemple.fr">
+      <button id="saveReferenceSiteBtn" type="button" onclick="saveSettings()" style="margin-top:8px;">Enregistrer</button>
+      <div id="referenceSiteStatus" class="status"></div>
     </div>
   </div>
 
@@ -292,6 +312,8 @@
         if (settings.modelName) document.getElementById('modelName').value = settings.modelName;
         if (settings.sharedSecret) document.getElementById('sharedSecret').value = settings.sharedSecret;
         document.getElementById('signature').value = settings.signature || '';
+        const champSite = document.getElementById('referenceSite');
+        if (champSite) champSite.value = settings.referenceSite || '';
 
         construireClotures(settings.closings);
 
@@ -330,12 +352,20 @@
     }
 
     function saveSettings() {
+      const champSite = document.getElementById('referenceSite');
+      const siteStatus = document.getElementById('referenceSiteStatus');
+      const closingsBtn = document.getElementById('saveClosingsBtn');
+      const siteBtn = document.getElementById('saveReferenceSiteBtn');
+
       const settings = {
         apiKey: document.getElementById('apiKey').value,
-        modelName: document.getElementById('modelName').value || 'gemini-3.7-flash',
+        modelName: document.getElementById('modelName').value || 'gemini-3.8-flash',
         sharedSecret: document.getElementById('sharedSecret').value,
         signature: document.getElementById('signature').value
       };
+      if (champSite) {
+        settings.referenceSite = champSite.value;
+      }
 
       // Un champ par langue gérée, sous le nom attendu par saveSettings (closingsDe...)
       CLOTURES.forEach(function(entree) {
@@ -349,18 +379,37 @@
       
       // Etat de chargement visuel
       btn.disabled = true;
+      if (closingsBtn) closingsBtn.disabled = true;
+      if (siteBtn) siteBtn.disabled = true;
       text.style.display = 'none';
       loader.style.display = 'inline-block';
       status.textContent = '';
+      if (siteStatus) siteStatus.textContent = '';
       
       google.script.run
         .withSuccessHandler(function(result) {
           btn.disabled = false;
+          if (closingsBtn) closingsBtn.disabled = false;
+          if (siteBtn) siteBtn.disabled = false;
           text.style.display = 'inline-block';
           loader.style.display = 'none';
+
+          if (champSite) {
+            const brut = champSite.value.trim();
+            if (brut) {
+              const avecProtocole = /^https?:\/\//i.test(brut) ? brut.replace(/^http:\/\//i, 'https://') : ('https://' + brut);
+              champSite.value = avecProtocole.replace(/\/+$/, '');
+            } else {
+              champSite.value = '';
+            }
+          }
           
           status.textContent = '✅ Configuration sauvegardée !';
           status.className = 'status success';
+          if (siteStatus) {
+            siteStatus.textContent = '✅ Configuration sauvegardée !';
+            siteStatus.className = 'status success';
+          }
 
           const sig = document.getElementById('signatureStatus');
           sig.textContent = settings.signature.trim()
@@ -368,15 +417,24 @@
             : 'ℹ️ Aucune signature : les messages ne seront pas signés.';
           sig.className = 'status';
           
-          setTimeout(() => { status.textContent = ''; }, 3000);
+          setTimeout(() => {
+            status.textContent = '';
+            if (siteStatus) siteStatus.textContent = '';
+          }, 3000);
         })
         .withFailureHandler(function(error) {
           btn.disabled = false;
+          if (closingsBtn) closingsBtn.disabled = false;
+          if (siteBtn) siteBtn.disabled = false;
           text.style.display = 'inline-block';
           loader.style.display = 'none';
           
           status.textContent = '❌ Erreur : ' + error.message;
           status.className = 'status error';
+          if (siteStatus) {
+            siteStatus.textContent = '❌ Erreur : ' + error.message;
+            siteStatus.className = 'status error';
+          }
         })
         .saveSettings(settings);
     }

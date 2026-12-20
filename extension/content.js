@@ -23,7 +23,9 @@ function getStorage(keys) {
     try {
       chrome.storage.local.get(keys, (result) => {
         const local = result || {};
-        if (Object.keys(local).some((k) => local[k])) {
+        // « false » et « » sont des réglages, pas des absences : les confondre rendait
+        // sans effet la désactivation des raccourcis et l'effacement de la formule.
+        if (Object.keys(local).some((k) => local[k] !== undefined)) {
           resolve(local);
           return;
         }
@@ -187,30 +189,38 @@ document.addEventListener('input', (event) => {
  * @returns {HTMLElement|null}
  */
 function trouverBoutonRepondre() {
-  const selectors = [
-    'button[aria-label*="Répondre"]',
-    'button[aria-label*="Reply"]',
-    '[role="button"][aria-label*="Répondre"]',
-    '[role="button"][aria-label*="Reply"]',
-    '.scTailwindThreadPostReplybutton',
-    '.scTailwindThreadQuestionQuestioncardreply-button',
-    '.scTailwindThreadPost_footerReplybutton',
-    '[data-stats-id="reply-button"]',
-    'button.reply-button',
-    '.thread-reply-button',
-    'a.reply-button'
-  ];
+  const registreSel = (typeof globalThis !== 'undefined' && globalThis.PE_SELECTEURS)
+    ? globalThis.PE_SELECTEURS
+    : null;
+  const selectors = (registreSel && registreSel.SELECTEURS && registreSel.SELECTEURS.boutonRepondre)
+    ? registreSel.SELECTEURS.boutonRepondre
+    : [
+      'button[aria-label*="Répondre"]',
+      'button[aria-label*="Reply"]',
+      '[role="button"][aria-label*="Répondre"]',
+      '[role="button"][aria-label*="Reply"]',
+      '.scTailwindThreadPostReplybutton',
+      '.scTailwindThreadQuestionQuestioncardreply-button',
+      '.scTailwindThreadPost_footerReplybutton',
+      '[data-stats-id="reply-button"]',
+      'button.reply-button',
+      '.thread-reply-button',
+      'a.reply-button'
+    ];
 
   for (const sel of selectors) {
     const el = document.querySelector(sel);
-    if (el && estVisible(el)) return el;
+    if (el && estVisible(el) && (!registreSel || !registreSel.estActionPubliqueInterdite(el))) {
+      return el;
+    }
   }
 
   const candidateNodes = Array.from(document.querySelectorAll('button, [role="button"], a, div.button'));
   for (const el of candidateNodes) {
-    if (el.id === 'pe-tracker-btn') continue;
+    if (el.id === 'pe-tracker-btn' || el.id === 'pe-draft-btn' || el.id === 'pe-templates-btn') continue;
+    if (registreSel && registreSel.estActionPubliqueInterdite(el)) continue;
     const text = (el.innerText || el.textContent || '').trim().toLowerCase();
-    const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+    const aria = ((el.getAttribute && el.getAttribute('aria-label')) || '').toLowerCase();
     if ((text.includes('répondre') || text.includes('reply') || aria.includes('répondre') || aria.includes('reply')) && estVisible(el)) {
       return el;
     }
@@ -361,9 +371,12 @@ async function injecterReponse(text, mode, messageCible) {
       }
 
       if (bouton) {
-        console.log((enCommentaire ? "💬 Clic sur Ajouter un commentaire..." : "📌 Clic sur le bouton Répondre..."), bouton);
-        bouton.click();
-        bouton.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+        const registreSel = (typeof globalThis !== 'undefined' && globalThis.PE_SELECTEURS) ? globalThis.PE_SELECTEURS : null;
+        if (registreSel && typeof registreSel.cliquerOuvertureEditeurSeulement === 'function') {
+          registreSel.cliquerOuvertureEditeurSeulement(bouton);
+        } else {
+          bouton.click();
+        }
         editorEl = await attendreEditeur(5000);
       }
     }
@@ -379,6 +392,10 @@ async function injecterReponse(text, mode, messageCible) {
     let success = false;
 
     if (editorEl.isContentEditable || editorEl.getAttribute('contenteditable') === 'true' || editorEl.tagName === 'DIV') {
+      const htmlRiche = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.convertirBrouillonEnHtmlRiche)
+        ? globalThis.PE_MODELES.convertirBrouillonEnHtmlRiche(text)
+        : text.split('\n').map(line => line.trim() ? `<p>${echapperHtml(line)}</p>` : '<br>').join('');
+
       try {
         const selection = window.getSelection();
         const range = document.createRange();
@@ -386,23 +403,22 @@ async function injecterReponse(text, mode, messageCible) {
         selection.removeAllRanges();
         selection.addRange(range);
 
-        success = document.execCommand('insertText', false, text);
+        success = document.execCommand('insertHTML', false, htmlRiche);
       } catch (cmdErr) {
-        console.log("[PE Tracker] execCommand insertText indisponible, repli sur innerHTML.", cmdErr);
+        console.log("[PE Tracker] execCommand insertHTML indisponible, repli DOM riche.", cmdErr);
       }
 
-      if (!success || !editorEl.innerText.trim()) {
-        const paragraphsHtml = text
-          .split('\n')
-          .map(line => line.trim() ? `<p>${echapperHtml(line)}</p>` : '<br>')
-          .join('');
-        editorEl.innerHTML = paragraphsHtml;
+      if (!success || !lireTexteEditeur(editorEl)) {
+        remplirDomContentEditable(editorEl, text);
       }
 
       editorEl.dispatchEvent(new Event('input', { bubbles: true }));
       editorEl.dispatchEvent(new Event('change', { bubbles: true }));
     } else if (editorEl.tagName === 'TEXTAREA' || editorEl.tagName === 'INPUT') {
-      editorEl.value = text;
+      const nettoyeur = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.nettoyerMarkdownPourTexteBrut)
+        ? globalThis.PE_MODELES.nettoyerMarkdownPourTexteBrut
+        : (s) => s;
+      editorEl.value = nettoyeur(text);
       editorEl.dispatchEvent(new Event('input', { bubbles: true }));
       editorEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
@@ -418,13 +434,16 @@ async function injecterReponse(text, mode, messageCible) {
 
 /**
  * Extrait les informations du thread depuis le DOM : titre, auteur, produit, question.
- * @returns {{title: string, author: string, product: string, content: string}}
+ * `corps` est la question seule ; `content` y ajoute les détails techniques. Les distinguer
+ * permet de voir qu'un corps manque, ce que les détails masquaient.
+ * @returns {{title: string, author: string, product: string, corps: string, content: string}}
  */
 function extraireInfosThread() {
   let title = "Titre inconnu";
   let author = "Auteur inconnu";
   let product = "Inconnu";
   let content = "";
+  let corps = "";
 
   try {
     const titleEl = document.querySelector('.scTailwindThreadQuestionQuestioncardtitle, h1');
@@ -441,15 +460,17 @@ function extraireInfosThread() {
     const productEl = document.querySelector('.scTailwindThreadQuestionForumtitleroot, a[href^="/s/community/forum/"]');
     if (productEl) product = productEl.innerText.trim();
 
+    // Un bloc présent mais encore vide ne doit pas empêcher d'essayer les paragraphes
     const contentEl = document.querySelector('.scTailwindThreadPostcontentroot, .message-content, .thread-message-content');
-    if (contentEl) {
-      content = contentEl.innerText.trim();
-    } else {
+    content = contentEl ? (contentEl.innerText || '').trim() : '';
+    if (!content) {
       const contentEls = document.querySelectorAll('p');
       if (contentEls && contentEls.length > 0) {
         content = Array.from(contentEls).map(el => el.innerText.trim()).filter(t => t).join('\n\n').substring(0, MAX_FALLBACK_CONTENT);
       }
     }
+
+    corps = content;
 
     const detailsEl = document.querySelector('.scTailwindThreadQuestionQuestiondetailsdetails');
     if (detailsEl) {
@@ -462,7 +483,52 @@ function extraireInfosThread() {
     console.error("Erreur lors de l'extraction des données DOM :", e);
   }
 
-  return { title: title, author: author, product: product, content: content.substring(0, MAX_CONTENT) };
+  return { title: title, author: author, product: product, corps: corps, content: content.substring(0, MAX_CONTENT) };
+}
+
+/**
+ * Retire d'un corps de question les lignes qui ne font que répéter le titre : la carte les
+ * contient toutes deux, et un titre seul passait alors pour une question lue.
+ * @param {string} corps
+ * @param {string} titre
+ * @returns {string}
+ */
+function retirerTitreDuCorps(corps, titre) {
+  const normaliser = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const reference = normaliser(titre);
+  return String(corps || '').split('\n').filter((l) => !reference || normaliser(l) !== reference).join('\n').trim();
+}
+
+/**
+ * Lit le fil en laissant à la Console le temps d'afficher la question (3 s au plus).
+ * Le titre arrive souvent avant le corps : un clic rapide ne lisait que l'objet.
+ * @returns {Promise<Object>} Le contexte, dont `corps` reste vide si rien n'a pu être lu
+ */
+function attendreContexteBrouillon() {
+  return new Promise((resolve) => {
+    const premier = extraireContexteBrouillon();
+    if (premier.corps) {
+      resolve(premier);
+      return;
+    }
+    let essais = 0;
+    const minuteur = setInterval(() => {
+      const contexte = extraireContexteBrouillon();
+      essais++;
+      if (contexte.corps || essais >= 10) {
+        clearInterval(minuteur);
+        resolve(contexte);
+      }
+    }, 300);
+  });
+}
+
+/**
+ * Demande s'il faut générer malgré un corps illisible, plutôt que de le faire en silence.
+ * @returns {boolean}
+ */
+function accepterTitreSeul() {
+  return confirm(libelleUi('confirmTitleOnly', "Le texte de la question n'a pas pu être lu sur cette page.\n\nGénérer quand même un brouillon à partir du seul titre ?"));
 }
 
 /**
@@ -515,16 +581,18 @@ const LIGNES_PARASITES = [
   /^add a comment$/i,
   /^répondre( au post d[e'’ ]origine)?$/i,
   /^reply( to original post)?$/i,
-  /^j[e'’ ]ai la même question/i,
-  /^i have the same question/i,
+  // Motifs fermés par « $ » : ouverts, ils effaçaient des questions entières, comme
+  // « Locked out of my account… » ou « J'ai la même question que… ».
+  /^j[e'’ ]ai la même question\s*(\(\d+\))?$/i,
+  /^i have the same question\s*(\(\d+\))?$/i,
   /^se désabonner$/i,
   /^s[e'’ ]abonner$/i,
   /^(un)?subscribe$/i,
   // Compteurs et états affichés dans la carte de question
-  /^\d+\s*(vue|view)/i,
-  /^\d+\s*(recommandation|réponse|reponse|answer|repl)/i,
-  /^verrouillé/i,
-  /^locked/i,
+  /^\d+\s*(vue|view)s?(\s.{0,20})?$/i,
+  /^\d+\s*(recommandation|recommendation|réponse|reponse|answer|reply|replies)s?(\s.{0,20})?$/i,
+  /^verrouillée?(\s+partiellement)?$/i,
+  /^(partially\s+)?locked(\s+partially)?$/i,
   /^cette question est partiellement verrouillée/i,
   /^this question is partially locked/i,
   // Avertissement de bas de carte
@@ -637,7 +705,9 @@ function cartesParLienProfil() {
     for (let niveau = 0; niveau < 8 && el; niveau++) {
       // Un ancêtre contenant plusieurs liens de profil englobe plusieurs réponses :
       // on ne monte pas plus haut sous peine de fusionner les messages.
-      if (el.querySelectorAll(SELECTEUR_PROFIL).length > 1) break;
+      // Seuls comptent les liens portant un nom : l'avatar mène au même profil sans texte,
+      // et le compter faisait perdre la carte entière — donc le corps de la question.
+      if (Array.from(el.querySelectorAll(SELECTEUR_PROFIL)).filter((l) => nettoyerNomAuteur(l.innerText)).length > 1) break;
       if ((el.innerText || '').trim().length > 60) carte = el;
       el = el.parentElement;
     }
@@ -1010,7 +1080,7 @@ function creerBoutonRelance(premiereIntervention) {
   const libelleInitial = btn.innerHTML;
 
   btn.addEventListener('click', async () => {
-    const config = await getStorage(['webappUrl', 'sharedSecret', 'peDisplayName', 'geminiApiKey']);
+    const config = await getStorage(['webappUrl', 'sharedSecret', 'peDisplayName', 'geminiApiKey', 'referenceSite']);
     if (!config.webappUrl || !config.sharedSecret) {
       alert("Configurez d'abord l'URL de la WebApp et le secret partagé dans les options de l'extension.");
       return;
@@ -1054,6 +1124,7 @@ function creerBoutonRelance(premiereIntervention) {
 
     btn.disabled = true;
     btn.innerHTML = '⏳ Analyse de la relance...';
+    const filDemande = idFilAffiche();
 
     try {
       const response = await sendMessage({
@@ -1072,6 +1143,7 @@ function creerBoutonRelance(premiereIntervention) {
           author: demandeur || '',
           product: extraireInfosThread().product,
           apiKey: config.geminiApiKey || '',
+          referenceSite: config.referenceSite || '',
           secret: config.sharedSecret
         }
       });
@@ -1083,6 +1155,11 @@ function creerBoutonRelance(premiereIntervention) {
         alert("Échec de l'analyse de la relance.\n\n" + messageEchec_(response));
         btn.innerHTML = libelleInitial;
         btn.disabled = false;
+        return;
+      }
+
+      if (idFilAffiche() !== filDemande) {
+        alert("Vous avez changé de fil pendant l'analyse.\n\nLa proposition n'a pas été insérée : elle répond à la relance du fil précédent.");
         return;
       }
 
@@ -1215,7 +1292,7 @@ function luminanceDuFond_(el) {
 }
 
 /**
- * Retire les boutons de la page.
+ * Retire les boutons et barres d'outils de la page.
  *
  * Indispensable sur une application monopage : sans cela, les boutons posés sur un fil
  * survivaient au retour vers la liste des questions, où ils recouvraient le panneau de
@@ -1224,6 +1301,1412 @@ function luminanceDuFond_(el) {
 function retirerDock() {
   const dock = document.getElementById('pe-tracker-dock');
   if (dock) dock.remove();
+  const barreEnLigne = document.getElementById('pe-draft-toolbar');
+  if (barreEnLigne) barreEnLigne.remove();
+}
+
+/**
+ * Retire la barre de pré-génération de la liste des fils lorsqu'on quitte la liste.
+ */
+function retirerBarreListePreGeneration() {
+  const barreListe = document.getElementById('pe-list-pregen-bar');
+  if (barreListe) barreListe.remove();
+}
+
+// ============================================================================
+// Brouillons assistés par IA (F1, F2, F4)
+// ============================================================================
+
+let brouillonDejaInsereSurCeFil = false;
+let generationBrouillonEnCours = false;
+
+// Vrai dès que votre propre message est reconnu dans le fil affiché
+let filDejaRepondu = false;
+let verificationReponseProgrammee = false;
+
+const DUREE_MEMOIRE_FILS_REPONDUS_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Lit les fils où votre réponse a été constatée, sous la forme { idFil: horodatage }.
+ * La liste des questions ne dit pas qui a répondu : seule l'ouverture du fil l'apprend.
+ * @returns {Promise<Object>}
+ */
+async function lireFilsRepondus() {
+  const lu = await getStorage(['filsRepondus']);
+  return (lu && lu.filsRepondus) || {};
+}
+
+/**
+ * Retire tout ce qui propose un brouillon lorsque vous avez déjà répondu au fil affiché.
+ * Les réponses types restent, et une relance relève de son propre bouton.
+ * Sans nom d'affichage configuré, rien n'est masqué : ce serait une supposition.
+ * @returns {Promise<void>}
+ */
+async function masquerBrouillonsSiDejaRepondu() {
+  if (filDejaRepondu) return;
+  const idFil = idFilAffiche();
+  if (!idFil) return;
+
+  const { peDisplayName } = await getStorage(['peDisplayName']);
+  if (!peDisplayName || idFilAffiche() !== idFil) return;
+  if (!extraireFilStructure().some((m) => memeAuteur(m.author, peDisplayName))) return;
+
+  filDejaRepondu = true;
+  ['pe-draft-btn', 'pe-insert-cached-btn'].forEach((id) => {
+    const bouton = document.getElementById(id);
+    if (bouton) bouton.remove();
+  });
+
+  const limite = Date.now() - DUREE_MEMOIRE_FILS_REPONDUS_MS;
+  const retenus = Object.fromEntries(
+    Object.entries(await lireFilsRepondus()).filter(([, vuLe]) => vuLe > limite)
+  );
+  retenus[idFil] = Date.now();
+  chrome.storage.local.set({ filsRepondus: retenus });
+  chrome.storage.local.remove(['brouillon_cache_' + idFil]);
+}
+
+/**
+ * Revérifie après coup, pour le cas où vous publiez votre réponse page ouverte.
+ * Différé et regroupé : relire le fil à chaque mutation forcerait autant de mises en page.
+ */
+function programmerVerificationReponse() {
+  if (filDejaRepondu || verificationReponseProgrammee) return;
+  verificationReponseProgrammee = true;
+  setTimeout(() => {
+    verificationReponseProgrammee = false;
+    masquerBrouillonsSiDejaRepondu();
+  }, 1500);
+}
+
+/**
+ * Raccourci de traduction compatible avec les bancs de test isolés.
+ * @param {string} cle
+ * @param {string} repli
+ * @returns {string}
+ */
+function libelleUi(cle, repli) {
+  if (typeof globalThis !== 'undefined' && globalThis.PE_I18N && typeof globalThis.PE_I18N.t === 'function') {
+    return globalThis.PE_I18N.t(cle);
+  }
+  return repli;
+}
+
+/**
+ * Affiche un message discret (avertissement de sélecteur ou erreur API) dans le conteneur
+ * de l'extension, sans utiliser `alert()` bloquant ni échouer en silence (§6).
+ *
+ * @param {string} message
+ * @param {'erreur'|'alerte'|'info'} [niveau]
+ */
+function afficherNotificationDiscrete(message, niveau = 'alerte') {
+  const dock = obtenirDock();
+  const ancienne = document.getElementById('pe-toast-notification');
+  if (ancienne) ancienne.remove();
+
+  const bloc = document.createElement('div');
+  bloc.id = 'pe-toast-notification';
+  bloc.className = 'pe-banniere-info' +
+    (niveau === 'erreur' ? ' pe-banniere-erreur' : (niveau === 'alerte' ? ' pe-banniere-alerte' : ''));
+  bloc.setAttribute('role', 'status');
+  bloc.textContent = message;
+
+  dock.appendChild(bloc);
+  setTimeout(() => {
+    if (bloc._parent || bloc.parentNode) bloc.remove();
+  }, 6000);
+}
+
+/**
+ * Demande une confirmation explicite à l'utilisateur avant d'écraser un texte déjà saisi
+ * dans l'éditeur (§3 F1 & §8.3). Ne remplace jamais sans clic sur le bouton de validation.
+ *
+ * @param {'regenerer'|'remplacer'} mode
+ * @returns {Promise<boolean>}
+ */
+function demanderConfirmationRemplacement(mode) {
+  return new Promise((resolve) => {
+    const dock = obtenirDock();
+    const existante = document.getElementById('pe-confirm-overwrite');
+    if (existante) existante.remove();
+
+    const carte = document.createElement('div');
+    carte.id = 'pe-confirm-overwrite';
+    carte.className = 'pe-banniere-info pe-banniere-alerte';
+    carte.setAttribute('role', 'alertdialog');
+
+    const titre = document.createElement('div');
+    titre.style.fontWeight = '600';
+    titre.textContent = libelleUi('confirmOverwriteTitle', "Un texte est déjà présent dans l'éditeur");
+
+    const corps = document.createElement('div');
+    corps.textContent = libelleUi('confirmOverwriteBody', 'Voulez-vous remplacer le texte actuellement saisi dans le champ de réponse ?');
+
+    const barre = document.createElement('div');
+    barre.className = 'pe-banniere-actions';
+
+    const btnAnnuler = document.createElement('button');
+    btnAnnuler.type = 'button';
+    btnAnnuler.id = 'pe-confirm-cancel-btn';
+    btnAnnuler.className = 'pe-btn-action pe-btn-tonal';
+    btnAnnuler.textContent = libelleUi('confirmBtnCancel', 'Annuler');
+
+    const btnValider = document.createElement('button');
+    btnValider.type = 'button';
+    btnValider.id = 'pe-confirm-accept-btn';
+    btnValider.className = 'pe-btn-action pe-btn-primaire';
+    btnValider.textContent = mode === 'regenerer'
+      ? libelleUi('confirmBtnRegenerate', 'Régénérer et remplacer')
+      : libelleUi('confirmBtnReplace', 'Remplacer le texte actuel');
+
+    btnAnnuler.addEventListener('click', () => {
+      carte.remove();
+      resolve(false);
+    });
+    btnValider.addEventListener('click', () => {
+      carte.remove();
+      resolve(true);
+    });
+
+    barre.appendChild(btnAnnuler);
+    barre.appendChild(btnValider);
+    carte.appendChild(titre);
+    carte.appendChild(corps);
+    carte.appendChild(barre);
+    dock.appendChild(carte);
+  });
+}
+
+/**
+ * Détecte la langue probable de la question.
+ * @param {string} texte
+ * @returns {string} 'fr', 'en', ou '' si rien ne permet de trancher
+ */
+function detecterLangueQuestion(texte) {
+  return (globalThis.PE_MODELES && globalThis.PE_MODELES.detecterLangueTexte)
+    ? globalThis.PE_MODELES.detecterLangueTexte(texte)
+    : '';
+}
+
+/**
+ * Identifiant du fil affiché, ou '' hors d'un fil.
+ *
+ * Relevé avant une génération puis comparé après : la Console change de fil sans recharger
+ * la page, et la réponse arriverait sinon dans l'éditeur de la question suivante.
+ *
+ * @returns {string}
+ */
+function idFilAffiche() {
+  const m = String((window.location && window.location.href) || '').match(/\/thread\/([A-Za-z0-9_-]+)/i);
+  return m ? m[1] : '';
+}
+
+/**
+ * Extrait la catégorie et la plateforme (Android, iOS, Web) à partir du bloc Détails du fil.
+ * @param {string} texteDetails
+ * @returns {{categorie: string, plateforme: string}}
+ */
+function analyserMetadonneesDetails(texteDetails) {
+  const brut = String(texteDetails || '').replace(/\u00a0/g, ' ').trim();
+  if (!brut) return { categorie: '', plateforme: '' };
+
+  let plateforme = '';
+  if (/\bandroid\b/i.test(brut)) plateforme = 'Android';
+  else if (/\b(ios|iphone|ipad)\b/i.test(brut)) plateforme = 'iOS';
+  else if (/\b(web|navigateur|browser|chrome\s*os|windows|mac|ordinateur|desktop)\b/i.test(brut)) plateforme = 'Web';
+
+  const parties = brut
+    .split(/[\n·•,|]+/)
+    .map((s) => s.trim())
+    .filter((s) => s && !/^(détails|details)$/i.test(s) && s.toLowerCase() !== plateforme.toLowerCase());
+
+  return {
+    categorie: parties.slice(0, 2).join(' · '),
+    plateforme: plateforme
+  };
+}
+
+/**
+ * Rassemble tous les éléments du fil requis par F1 : titre, corps de la question,
+ * produit et catégorie, plateforme, prénom/pseudo de l'auteur, langue et réponses publiées.
+ *
+ * @returns {{titre: string, corps: string, produit: string, categorie: string, plateforme: string, auteur: string, prenom: string, langue: string, reponsesExistantes: Array}}
+ */
+function extraireContexteBrouillon() {
+  const base = extraireInfosThread();
+  const messages = extraireFilStructure();
+  const demandeur = trouverDemandeur(messages);
+  const auteur = demandeur || base.author || '';
+
+  const extracteurPrenom = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.extrairePrenomAuteur)
+    ? globalThis.PE_MODELES.extrairePrenomAuteur
+    : (nom) => {
+      const p = String(nom || '').trim();
+      return (!p || /^auteur inconnu$/i.test(p)) ? '' : p.split(/\s+/)[0];
+    };
+
+  let texteDetails = '';
+  try {
+    const selDetails = (typeof globalThis !== 'undefined' && globalThis.PE_SELECTEURS)
+      ? globalThis.PE_SELECTEURS.SELECTEURS.detailsQuestion
+      : ['.scTailwindThreadQuestionQuestiondetailsdetails'];
+    for (const sel of selDetails) {
+      const el = document.querySelector(sel);
+      if (el && el.innerText) {
+        texteDetails = el.innerText.trim();
+        break;
+      }
+    }
+  } catch (e) {
+    // Pas de bloc détails sur ce fil
+  }
+
+  const meta = analyserMetadonneesDetails(texteDetails);
+  const corpsCarte = messages.length > 0 && messages[0].isOriginalPoster
+    ? retirerTitreDuCorps(messages[0].text, base.title)
+    : '';
+  const corpsQuestion = corpsCarte || (retirerTitreDuCorps(base.corps, base.title) ? base.content : '');
+  const reponsesExistantes = messages.length > 1 ? messages.slice(1) : [];
+  const langue = detecterLangueQuestion(base.title + '\n' + corpsQuestion);
+
+  return {
+    titre: base.title === 'Titre inconnu' ? '' : base.title,
+    corps: corpsQuestion,
+    produit: base.product === 'Inconnu' ? '' : base.product,
+    categorie: meta.categorie,
+    plateforme: meta.plateforme,
+    auteur: auteur === 'Auteur inconnu' ? '' : auteur,
+    prenom: extracteurPrenom(auteur),
+    langue: langue,
+    reponsesExistantes: reponsesExistantes
+  };
+}
+
+/**
+ * Construit un événement d'entrée compatible avec les éditeurs `contenteditable` modernes
+ * et avec les environnements de test simulés dépourvus de `InputEvent`.
+ *
+ * @param {'beforeinput'|'input'} type
+ * @param {string} texte
+ * @returns {Event}
+ */
+function creerEvenementSaisie(type, texte) {
+  const init = {
+    bubbles: true,
+    cancelable: type === 'beforeinput',
+    composed: true,
+    inputType: 'insertText',
+    data: texte
+  };
+  if (typeof InputEvent === 'function') {
+    return new InputEvent(type, init);
+  }
+  const evt = new Event(type, { bubbles: true, cancelable: type === 'beforeinput' });
+  evt.inputType = 'insertText';
+  evt.data = texte;
+  return evt;
+}
+
+/**
+ * Ajoute dans un nœud parent des nœuds texte et des liens `<a href="...">` cliquables,
+ * construits exclusivement par API DOM (sans `innerHTML`).
+ *
+ * @param {HTMLElement} parent
+ * @param {string} segment
+ */
+function ajouterLiensDomDansNoeud(parent, segment) {
+  const motifLien = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"]+)|((?:^|(?<=[\s(>«]))(?:g\.co|support\.google\.com|myaccount\.google\.com|faucheux\.bzh)\/[^\s<>"]*)/gi;
+  let curseur = 0;
+  let m;
+
+  const ajouterTexte = (txt) => {
+    if (!txt) return;
+    if (typeof document.createTextNode === 'function') {
+      parent.appendChild(document.createTextNode(txt));
+    } else {
+      const span = document.createElement('span');
+      span.textContent = txt;
+      parent.appendChild(span);
+    }
+  };
+
+  const couperPonctuation = (u) => {
+    let url = String(u || '');
+    let fin = '';
+    while (url.length > 0) {
+      const c = url.charAt(url.length - 1);
+      if (/[.,;:!?…]/.test(c) ||
+          (c === ')' && (url.match(/\(/g) || []).length < (url.match(/\)/g) || []).length) ||
+          (c === ']' && (url.match(/\[/g) || []).length < (url.match(/\]/g) || []).length)) {
+        fin = c + fin;
+        url = url.slice(0, -1);
+        continue;
+      }
+      break;
+    }
+    return { url: url, fin: fin };
+  };
+
+  while ((m = motifLien.exec(segment)) !== null) {
+    if (m.index > curseur) {
+      ajouterTexte(segment.slice(curseur, m.index));
+    }
+
+    if (m[1] && m[2]) {
+      const dec = couperPonctuation(m[2]);
+      const a = document.createElement('a');
+      a.setAttribute('href', dec.url);
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+      a.textContent = m[1].trim();
+      parent.appendChild(a);
+      if (dec.fin) ajouterTexte(dec.fin);
+    } else {
+      const brut = m[3] || m[4];
+      const dec = couperPonctuation(brut);
+      const href = /^https?:\/\//i.test(dec.url) ? dec.url : ('https://' + dec.url);
+      const a = document.createElement('a');
+      a.setAttribute('href', href);
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+      a.textContent = dec.url;
+      parent.appendChild(a);
+      if (dec.fin) ajouterTexte(dec.fin);
+    }
+
+    curseur = m.index + m[0].length;
+  }
+
+  if (curseur < segment.length) {
+    ajouterTexte(segment.slice(curseur));
+  }
+}
+
+/**
+ * Ajoute dans un élément bloc (`<p>` ou `<li>`) le contenu enrichi d'une ligne :
+ * gras `**texte**` / `** texte **` (`<strong>`) et URL cliquables (`<a href="...">`).
+ *
+ * @param {HTMLElement} parent
+ * @param {string} ligne
+ */
+function ajouterLigneRicheDom(parent, ligne) {
+  const texte = String(ligne || '');
+  const motifGras = /\*\*[ \t]*((?:(?!\*\*)[^\n])+?)[ \t]*\*\*/g;
+  let curseur = 0;
+  let m;
+
+  while ((m = motifGras.exec(texte)) !== null) {
+    if (m.index > curseur) {
+      ajouterLiensDomDansNoeud(parent, texte.slice(curseur, m.index));
+    }
+    const interieur = m[1].trim();
+    if (interieur) {
+      const fort = document.createElement('strong');
+      ajouterLiensDomDansNoeud(fort, interieur);
+      parent.appendChild(fort);
+    } else {
+      ajouterLiensDomDansNoeud(parent, m[0]);
+    }
+    curseur = m.index + m[0].length;
+  }
+
+  if (curseur < texte.length) {
+    ajouterLiensDomDansNoeud(parent, texte.slice(curseur));
+  }
+}
+
+/**
+ * Remplit proprement un éditeur `contenteditable` en construisant paragraphes, listes,
+ * gras (`<strong>`) et liens cliquables (`<a href>`) sans HTML non échappé (F4).
+ *
+ * @param {HTMLElement} editeur
+ * @param {string} texte
+ */
+function remplirDomContentEditable(editeur, texte) {
+  editeur.textContent = '';
+  const blocs = String(texte || '').replace(/\r\n/g, '\n').trim().split(/\n{2,}/);
+
+  blocs.forEach((bloc) => {
+    const lignes = bloc.split('\n');
+    const estListeNum = lignes.length > 1 && lignes.every((l) => /^\s*\d+[.)]\s+/.test(l));
+    const estListePuces = lignes.length > 1 && lignes.every((l) => /^\s*[-•*]\s+/.test(l));
+
+    if (estListeNum || estListePuces) {
+      const listeEl = document.createElement(estListeNum ? 'ol' : 'ul');
+      lignes.forEach((l) => {
+        const li = document.createElement('li');
+        ajouterLigneRicheDom(li, l.replace(/^\s*(?:\d+[.)]|[-•*])\s+/, ''));
+        listeEl.appendChild(li);
+      });
+      editeur.appendChild(listeEl);
+      return;
+    }
+
+    const p = document.createElement('p');
+    lignes.forEach((ligne, idx) => {
+      if (idx > 0) p.appendChild(document.createElement('br'));
+      ajouterLigneRicheDom(p, ligne);
+    });
+    editeur.appendChild(p);
+  });
+
+  // Pour les environnements DOM simulés où `innerText` n'est pas recalculé depuis les enfants
+  if (!editeur.innerText) {
+    const nettoyeur = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.nettoyerMarkdownPourTexteBrut)
+      ? globalThis.PE_MODELES.nettoyerMarkdownPourTexteBrut
+      : (s) => s;
+    editeur.innerText = nettoyeur(texte);
+  }
+}
+
+/**
+ * Insère un brouillon dans l'éditeur de la Console (F4) :
+ * - ouvre l'éditeur via « Répondre » si nécessaire (seule interaction autorisée §2) ;
+ * - demande confirmation si un texte est déjà présent (§8.3) ;
+ * - déclenche `beforeinput`, `execCommand('insertText')` (ou construction DOM) et `input`
+ *   pour activer le bouton « Publier » natif de Google (§8.1).
+ *
+ * @param {string} texte Le brouillon à insérer
+ * @param {{modeConfirmation?: 'regenerer'|'remplacer', remplacementConfirme?: boolean}} [options]
+ * @returns {Promise<{insere: boolean, annule?: boolean, raison?: string}>}
+ */
+async function insererBrouillonEditeur(texte, options) {
+  const opts = options || {};
+  if (!texte || !String(texte).trim()) {
+    return { insere: false, raison: 'TEXTE_VIDE' };
+  }
+
+  let editeur = trouverEditeurReponse();
+
+  if (!editeur) {
+    const boutonRepondre = trouverBoutonRepondre();
+    if (!boutonRepondre) {
+      afficherNotificationDiscrete(
+        libelleUi('warnEditorNotFound', 'Éditeur introuvable – mise à jour des sélecteurs nécessaire'),
+        'alerte'
+      );
+      return { insere: false, raison: 'EDITEUR_INTROUVABLE' };
+    }
+
+    const registreSel = (typeof globalThis !== 'undefined' && globalThis.PE_SELECTEURS) ? globalThis.PE_SELECTEURS : null;
+    if (registreSel && typeof registreSel.cliquerOuvertureEditeurSeulement === 'function') {
+      registreSel.cliquerOuvertureEditeurSeulement(boutonRepondre);
+    } else {
+      boutonRepondre.click();
+    }
+
+    editeur = await attendreEditeur(5000);
+  }
+
+  if (!editeur) {
+    afficherNotificationDiscrete(
+      libelleUi('warnEditorNotFound', 'Éditeur introuvable – mise à jour des sélecteurs nécessaire'),
+      'alerte'
+    );
+    return { insere: false, raison: 'EDITEUR_INTROUVABLE' };
+  }
+
+  const dejaSaisi = lireTexteEditeur(editeur);
+  if (dejaSaisi.length > 0 && opts.remplacementConfirme !== true) {
+    const accepte = await demanderConfirmationRemplacement(opts.modeConfirmation || 'remplacer');
+    if (!accepte) {
+      return { insere: false, annule: true, raison: 'ANNULE_PAR_UTILISATEUR' };
+    }
+  }
+
+  const nettoyeurBrut = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.nettoyerMarkdownPourTexteBrut)
+    ? globalThis.PE_MODELES.nettoyerMarkdownPourTexteBrut
+    : (s) => s;
+  const textePropre = nettoyeurBrut(texte);
+
+  if (typeof editeur.focus === 'function') editeur.focus();
+
+  if (typeof editeur.dispatchEvent === 'function') {
+    editeur.dispatchEvent(creerEvenementSaisie('beforeinput', textePropre));
+  }
+
+  if (editeur.tagName === 'TEXTAREA' || editeur.tagName === 'INPUT') {
+    editeur.value = textePropre;
+  } else {
+    let insereViaExec = false;
+    const convertisseurHtml = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.convertirBrouillonEnHtmlRiche)
+      ? globalThis.PE_MODELES.convertirBrouillonEnHtmlRiche
+      : null;
+    const htmlRiche = convertisseurHtml ? convertisseurHtml(texte) : '';
+
+    try {
+      if (htmlRiche && typeof window.getSelection === 'function' && typeof document.createRange === 'function' && typeof document.execCommand === 'function') {
+        const sel = window.getSelection();
+        const plage = document.createRange();
+        if (typeof plage.selectNodeContents === 'function' && sel && typeof sel.removeAllRanges === 'function') {
+          plage.selectNodeContents(editeur);
+          sel.removeAllRanges();
+          sel.addRange(plage);
+          insereViaExec = document.execCommand('insertHTML', false, htmlRiche);
+        }
+      }
+    } catch (e) {
+      insereViaExec = false;
+    }
+
+    if (!insereViaExec || !lireTexteEditeur(editeur)) {
+      remplirDomContentEditable(editeur, texte);
+    }
+  }
+
+  if (typeof editeur.dispatchEvent === 'function') {
+    editeur.dispatchEvent(creerEvenementSaisie('input', textePropre));
+    editeur.dispatchEvent(new Event('change', { bubbles: true }));
+    editeur.dispatchEvent(new Event('keyup', { bubbles: true }));
+  }
+
+  if (typeof editeur.scrollIntoView === 'function') {
+    editeur.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  contenuEditeurMemorise = String(textePropre).trim();
+  brouillonDejaInsereSurCeFil = true;
+  return { insere: true };
+}
+
+/**
+ * Exécute la génération d'un brouillon IA via le Service Worker (F1 / F2 « Adapter avec l'IA » / F3)
+ * puis l'insère dans l'éditeur (F4).
+ *
+ * @param {{modeleBase?: string}} [options]
+ * @returns {Promise<boolean>}
+ */
+async function declencherGenerationBrouillon(options) {
+  if (generationBrouillonEnCours) {
+    afficherNotificationDiscrete(
+      libelleUi('errTabBusy', 'Une génération est déjà en cours sur cet onglet.'),
+      'alerte'
+    );
+    return false;
+  }
+
+  const opts = options || {};
+  const btn = document.getElementById('pe-draft-btn');
+  const filDemande = idFilAffiche();
+
+  // Si un texte figure déjà dans l'éditeur ouvert, confirmer AVANT de consommer un appel API
+  const editeurExistant = trouverEditeurReponse();
+  let remplacementDejaConfirme = false;
+  if (editeurExistant && lireTexteEditeur(editeurExistant).length > 0) {
+    const mode = brouillonDejaInsereSurCeFil ? 'regenerer' : 'remplacer';
+    const ok = await demanderConfirmationRemplacement(mode);
+    if (!ok) return false;
+    remplacementDejaConfirme = true;
+  }
+
+  generationBrouillonEnCours = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '';
+    const sp = document.createElement('span');
+    sp.className = 'pe-spinner';
+    const txt = document.createElement('span');
+    txt.textContent = libelleUi('btnDraftGenerating', 'Génération…');
+    btn.appendChild(sp);
+    btn.appendChild(txt);
+  }
+
+  try {
+    const contexte = await attendreContexteBrouillon();
+    if (!contexte.corps && !accepterTitreSeul()) return false;
+    if (opts.modeleBase) {
+      contexte.modeleBase = opts.modeleBase;
+    }
+
+    const reponse = await sendMessage({
+      action: 'genererBrouillon',
+      thread: contexte
+    });
+
+    if (!reponse || !reponse.success || !reponse.draft) {
+      const msgErreur = (reponse && reponse.error)
+        ? reponse.error
+        : libelleUi('errNetwork', "Erreur réseau lors de l'appel au fournisseur d'IA.");
+      afficherNotificationDiscrete(msgErreur, 'erreur');
+      return false;
+    }
+
+    if (idFilAffiche() !== filDemande) {
+      afficherNotificationDiscrete(
+        libelleUi('warnThreadChanged', "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré."),
+        'alerte'
+      );
+      return false;
+    }
+
+    const resultatInsertion = await insererBrouillonEditeur(reponse.draft, {
+      modeConfirmation: brouillonDejaInsereSurCeFil ? 'regenerer' : 'remplacer',
+      remplacementConfirme: remplacementDejaConfirme
+    });
+
+    if (resultatInsertion.insere && btn) {
+      btn.textContent = '✨ ' + libelleUi('btnDraftRegenerate', 'Régénérer');
+    }
+    return resultatInsertion.insere;
+  } catch (err) {
+    afficherNotificationDiscrete(
+      (err && err.message) ? err.message : libelleUi('errNetwork', "Erreur réseau lors de l'appel au fournisseur d'IA."),
+      'erreur'
+    );
+    return false;
+  } finally {
+    // Sur un autre fil, ces drapeaux décrivent déjà le nouveau : ne pas y toucher
+    if (idFilAffiche() === filDemande) generationBrouillonEnCours = false;
+    if (btn) {
+      btn.disabled = false;
+      if (!brouillonDejaInsereSurCeFil) {
+        btn.textContent = '✍️ ' + libelleUi('btnDraft', 'Brouillon');
+      } else {
+        btn.textContent = '✨ ' + libelleUi('btnDraftRegenerate', 'Régénérer');
+      }
+    }
+  }
+}
+
+/**
+ * Insère un modèle de réponse type (avec remplacement de `{prenom}`, `{produit}`, `{langue}`),
+ * ou l'adapte avec l'IA si l'option « Adapter avec l'IA » est cochée (F2).
+ *
+ * @param {{id: string, titre: string, raccourci: string, contenu: string}} modele
+ * @param {boolean} adapterAvecIa
+ * @returns {Promise<boolean>}
+ */
+async function appliquerModeleType(modele, adapterAvecIa) {
+  if (!modele || !modele.contenu) return false;
+
+  const contexte = extraireContexteBrouillon();
+  const interpolateur = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.remplacerVariablesModele)
+    ? globalThis.PE_MODELES.remplacerVariablesModele
+    : (g) => g;
+
+  const textePrepare = interpolateur(modele.contenu, {
+    prenom: contexte.prenom,
+    produit: contexte.produit || 'Google',
+    langue: contexte.langue || 'fr'
+  });
+
+  if (adapterAvecIa) {
+    return declencherGenerationBrouillon({ modeleBase: textePrepare });
+  }
+
+  const cfgSig = await getStorage(['peSignature', 'closingFormulaFr', 'closingFormulaEn']);
+  const signeur = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.apposerClotureEtSignature)
+    ? globalThis.PE_MODELES.apposerClotureEtSignature
+    : (s) => s;
+
+  const texteSigne = signeur(textePrepare, {
+    // Langue du modèle inséré, pas celle de la question : le texte n'est pas traduit
+    langue: detecterLangueQuestion(textePrepare) || contexte.langue || 'fr',
+    signature: cfgSig.peSignature,
+    closingFormulaFr: cfgSig.closingFormulaFr,
+    closingFormulaEn: cfgSig.closingFormulaEn
+  });
+
+  const res = await insererBrouillonEditeur(texteSigne, { modeConfirmation: 'remplacer' });
+  return res.insere;
+}
+
+/**
+ * Localise un conteneur d'actions du fil ou de l'éditeur pour y ancrer la barre « Brouillon » en ligne.
+ * @returns {HTMLElement|null}
+ */
+function trouverAncreBarreBrouillon() {
+  const sels = (typeof globalThis !== 'undefined' && globalThis.PE_SELECTEURS)
+    ? globalThis.PE_SELECTEURS.SELECTEURS.ancresBarreOutils
+    : ['.scTailwindEditorEditorroot', '.scTailwindThreadQuestionQuestioncardactions'];
+
+  for (const sel of sels) {
+    const el = document.querySelector(sel);
+    if (el && el.parentElement) return el;
+  }
+  return null;
+}
+
+/**
+ * Crée la barre d'outils « Brouillon + Réponses types » s'il n'en existe pas déjà une sur le fil.
+ * Garantit l'unicité absolue lors des navigations SPA (§8.5).
+ */
+function creerBarreBrouillon() {
+  if (document.getElementById('pe-draft-toolbar') || document.getElementById('pe-draft-btn')) {
+    return;
+  }
+
+  const barre = document.createElement('div');
+  barre.id = 'pe-draft-toolbar';
+  barre.className = 'pe-barre-brouillon';
+
+  const btnBrouillon = document.createElement('button');
+  btnBrouillon.id = 'pe-draft-btn';
+  btnBrouillon.type = 'button';
+  btnBrouillon.className = 'pe-btn-action pe-btn-primaire';
+  btnBrouillon.textContent = '✍️ ' + libelleUi('btnDraft', 'Brouillon');
+
+  btnBrouillon.addEventListener('click', () => {
+    declencherGenerationBrouillon();
+  });
+
+  const btnModeles = document.createElement('button');
+  btnModeles.id = 'pe-templates-btn';
+  btnModeles.type = 'button';
+  btnModeles.className = 'pe-btn-action pe-btn-tonal';
+  btnModeles.setAttribute('aria-expanded', 'false');
+  btnModeles.textContent = '📋 ' + libelleUi('btnTemplates', 'Réponses types') + ' ▾';
+
+  const panneauMenu = document.createElement('div');
+  panneauMenu.id = 'pe-templates-menu';
+  panneauMenu.className = 'pe-menu-modeles';
+  panneauMenu.hidden = true;
+
+  let adapterAvecIa = false;
+
+  /**
+   * Recharge la liste des modèles depuis `chrome.storage.sync` à l'ouverture du menu.
+   */
+  async function peuplerMenuModeles() {
+    panneauMenu.textContent = '';
+
+    const ligneOption = document.createElement('label');
+    ligneOption.className = 'pe-option-ia-ligne';
+    const caseIa = document.createElement('input');
+    caseIa.type = 'checkbox';
+    caseIa.id = 'pe-adapt-ai-checkbox';
+    caseIa.checked = adapterAvecIa;
+    caseIa.addEventListener('change', () => {
+      adapterAvecIa = caseIa.checked;
+    });
+    const spanIa = document.createElement('span');
+    spanIa.textContent = '✨ ' + libelleUi('chkAdaptWithAi', "Adapter avec l'IA");
+    ligneOption.appendChild(caseIa);
+    ligneOption.appendChild(spanIa);
+    panneauMenu.appendChild(ligneOption);
+
+    const chargeur = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.chargerModelesSync)
+      ? globalThis.PE_MODELES.chargerModelesSync
+      : () => Promise.resolve([]);
+
+    const modeles = await chargeur();
+    modeles.forEach((m) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'pe-item-modele';
+      item.dataset.templateId = m.id;
+
+      const spanTitre = document.createElement('span');
+      spanTitre.textContent = m.titre;
+      item.appendChild(spanTitre);
+
+      if (m.raccourci) {
+        const badge = document.createElement('span');
+        badge.className = 'pe-badge-raccourci';
+        badge.textContent = m.raccourci;
+        item.appendChild(badge);
+      }
+
+      item.addEventListener('click', () => {
+        panneauMenu.hidden = true;
+        btnModeles.setAttribute('aria-expanded', 'false');
+        appliquerModeleType(m, caseIa.checked);
+      });
+
+      panneauMenu.appendChild(item);
+    });
+  }
+
+  btnModeles.addEventListener('click', async () => {
+    const ouvrir = !!panneauMenu.hidden;
+    if (ouvrir) {
+      await peuplerMenuModeles();
+      panneauMenu.hidden = false;
+      btnModeles.setAttribute('aria-expanded', 'true');
+    } else {
+      panneauMenu.hidden = true;
+      btnModeles.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  barre.appendChild(btnBrouillon);
+  barre.appendChild(btnModeles);
+  barre.appendChild(panneauMenu);
+
+  const ancre = trouverAncreBarreBrouillon();
+  if (ancre && ancre.parentElement && typeof ancre.parentElement.appendChild === 'function') {
+    barre.classList.add('pe-en-ligne');
+    accorderAuTheme_(barre);
+    ancre.parentElement.appendChild(barre);
+  } else {
+    obtenirDock().appendChild(barre);
+  }
+
+  // F5 : si un brouillon pré-généré (< 48 h) existe en cache pour ce fil, proposer
+  // « Insérer le brouillon préparé » immédiatement, sans aucun nouvel appel réseau IA.
+  proposerBrouillonPrepareSiDisponible(barre, btnBrouillon);
+}
+
+/**
+ * Lit un brouillon en cache depuis `chrome.storage.local` en appliquant l'expiration
+ * stricte de 48 h, sans réveiller inutilement le Service Worker au chargement d'un fil.
+ *
+ * @param {string} idFil
+ * @returns {Promise<Object|null>}
+ */
+function lireCacheLocalFil(idFil) {
+  const propre = String(idFil || '').trim();
+  if (!propre) return Promise.resolve(null);
+  const cle = 'brouillon_cache_' + propre;
+  const ttl = 48 * 60 * 60 * 1000;
+
+  return new Promise((resolve) => {
+    try {
+      if (!chrome || !chrome.storage || !chrome.storage.local) {
+        resolve(null);
+        return;
+      }
+      chrome.storage.local.get([cle], (res) => {
+        const entree = res && res[cle];
+        if (!entree || !entree.texte) {
+          resolve(null);
+          return;
+        }
+        const age = Date.now() - (typeof entree.creeLe === 'number' ? entree.creeLe : 0);
+        // Brouillons préparés avant ce contrôle : ils ne doivent pas resurgir pendant 48 h
+        const aEcarter = globalThis.PE_MODELES && globalThis.PE_MODELES.evoqueLectureIncomplete(entree.texte, entree.titre);
+        if (!entree.creeLe || age >= ttl || aEcarter) {
+          if (typeof chrome.storage.local.remove === 'function') {
+            chrome.storage.local.remove([cle], () => resolve(null));
+          } else {
+            resolve(null);
+          }
+          return;
+        }
+        resolve(entree);
+      });
+    } catch (e) {
+      resolve(null);
+    }
+  });
+}
+
+/**
+ * Vérifie dans le cache local si un brouillon préparé existe pour le fil courant et,
+ * le cas échéant, insère le bouton « Insérer le brouillon préparé » dans la barre d'outils (F5).
+ *
+ * @param {HTMLElement} barre La barre d'outils du fil
+ * @param {HTMLElement} btnReference Le bouton avant lequel placer l'action
+ */
+async function proposerBrouillonPrepareSiDisponible(barre, btnReference) {
+  try {
+    const extracteurId = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.extraireIdFilUrl)
+      ? globalThis.PE_MODELES.extraireIdFilUrl
+      : (u) => { const m = String(u || '').match(/\/thread\/([A-Za-z0-9_-]+)/i); return m ? m[1] : ''; };
+
+    const idFil = extracteurId(window.location && window.location.href);
+    if (!idFil) return;
+
+    const entree = await lireCacheLocalFil(idFil);
+    if (!entree || !entree.texte || filDejaRepondu) return;
+    if (document.getElementById('pe-insert-cached-btn')) return;
+    if (!barre._parent && !barre.parentNode) return;
+
+    const btnCache = document.createElement('button');
+    btnCache.id = 'pe-insert-cached-btn';
+    btnCache.type = 'button';
+    btnCache.className = 'pe-btn-action pe-btn-cache-pret';
+    btnCache.title = libelleUi('preparedFromExcerpt', "Préparé depuis la liste, d'après le titre et l'extrait seulement. « Brouillon » lit la question entière.");
+    btnCache.textContent = '⚡ ' + libelleUi('btnInsertPrepared', 'Insérer le brouillon préparé');
+
+    btnCache.addEventListener('click', async () => {
+      const resultat = await insererBrouillonEditeur(entree.texte, { modeConfirmation: 'remplacer' });
+      if (resultat.insere && btnReference) {
+        btnReference.textContent = '✨ ' + libelleUi('btnDraftRegenerate', 'Régénérer');
+      }
+    });
+
+    if (typeof barre.insertBefore === 'function' && btnReference) {
+      barre.insertBefore(btnCache, btnReference);
+    } else {
+      barre.appendChild(btnCache);
+    }
+  } catch (e) {
+    // Aucun cache disponible
+  }
+}
+
+// ============================================================================
+// F5 – Pré-génération séquentielle depuis la liste des résultats
+// ============================================================================
+
+let preGenerationEnCours = false;
+let arretPreGenerationDemande = false;
+let debloquerPausePreGeneration = null;
+
+/**
+ * Remonte depuis un lien `/thread/<id>` jusqu'au conteneur représentant sa ligne dans la liste,
+ * sans jamais englober un ancêtre qui contiendrait un second fil distinct.
+ *
+ * @param {HTMLElement} lien
+ * @param {string} idFil
+ * @param {Function} extraireId
+ * @returns {HTMLElement}
+ */
+function trouverConteneurLigneFil(lien, idFil, extraireId) {
+  let courant = lien;
+  let retenu = lien;
+
+  for (let niveau = 0; niveau < 6 && courant && courant.parentElement; niveau++) {
+    const parent = courant.parentElement;
+    if (parent.tagName === 'BODY' || parent.tagName === 'HTML') break;
+
+    const sousLiens = parent.querySelectorAll ? Array.from(parent.querySelectorAll('a[href*="/thread/"]')) : [];
+    const idsDistincts = {};
+    sousLiens.forEach((l) => {
+      const id = extraireId((l.getAttribute && l.getAttribute('href')) || l.href || '');
+      if (id) idsDistincts[id] = true;
+    });
+
+    if (Object.keys(idsDistincts).length > 1) break;
+    retenu = parent;
+    courant = parent;
+  }
+
+  return retenu;
+}
+
+/**
+ * Collecte les attributs descriptifs d'une ligne (aria-label, attributs data-*, icônes)
+ * permettant d'identifier un guide, une vidéo, un verrou ou une réponse d'expert.
+ *
+ * @param {HTMLElement} ligne
+ * @returns {string}
+ */
+function lireIndicesAttributsLigne(ligne) {
+  if (!ligne) return '';
+  const morceaux = [];
+  const lireSur = (el) => {
+    if (!el || !el.getAttribute) return;
+    ['aria-label', 'title', 'data-thread-type', 'data-stats-id'].forEach((attr) => {
+      const v = el.getAttribute(attr);
+      if (v) morceaux.push(v);
+    });
+    if (el.getAttribute('data-locked') === 'true') morceaux.push('locked');
+    if (el.getAttribute('data-has-expert-reply') === 'true') morceaux.push('expert reply');
+  };
+
+  lireSur(ligne);
+  if (ligne.querySelectorAll) {
+    Array.from(ligne.querySelectorAll('[aria-label], [title], [data-thread-type], [data-locked], [data-has-expert-reply]'))
+      .forEach(lireSur);
+  }
+  return morceaux.join(' ');
+}
+
+/**
+ * Extrait tous les fils visibles sur une page de liste de la Console, accompagnés
+ * de leur verdict d'éligibilité pour la pré-génération (F5 & §8.8).
+ *
+ * @returns {Array<{id: string, url: string, titre: string, apercu: string, texteLigne: string, ligne: HTMLElement, exclusion: {exclu: boolean, raison: string}}>}
+ */
+function extraireFilsVisiblesDeLaListe() {
+  const selecteurLiens = (typeof globalThis !== 'undefined' && globalThis.PE_SELECTEURS && globalThis.PE_SELECTEURS.SELECTEURS.liensFilListe)
+    ? globalThis.PE_SELECTEURS.SELECTEURS.liensFilListe
+    : 'a[href*="/thread/"]';
+
+  const extracteurId = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.extraireIdFilUrl)
+    ? globalThis.PE_MODELES.extraireIdFilUrl
+    : (u) => { const m = String(u || '').match(/\/thread\/([A-Za-z0-9_-]+)/i); return m ? m[1] : ''; };
+
+  const evaluateur = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.evaluerExclusionFilListe)
+    ? globalThis.PE_MODELES.evaluerExclusionFilListe
+    : () => ({ exclu: false, raison: '' });
+
+  const liens = Array.from(document.querySelectorAll(selecteurLiens));
+  if (!liens.length) return [];
+
+  const dejaVus = {};
+  const fils = [];
+
+  liens.forEach((lien) => {
+    if (!estVisible(lien)) return;
+    const href = (lien.getAttribute && lien.getAttribute('href')) || lien.href || '';
+    const id = extracteurId(href);
+    if (!id || dejaVus[id]) return;
+    dejaVus[id] = true;
+
+    const ligne = trouverConteneurLigneFil(lien, id, extracteurId);
+    const titre = String(lien.innerText || lien.textContent || '').trim();
+    const texteLigne = String((ligne && (ligne.innerText || ligne.textContent)) || titre).trim();
+    const attributs = lireIndicesAttributsLigne(ligne);
+
+    const exclusion = evaluateur({
+      id: id,
+      titre: titre,
+      texteLigne: texteLigne,
+      attributs: attributs
+    });
+
+    // Sans auteur, dates ni compteurs : réduits à eux, il n'y a pas d'extrait de la question
+    const apercu = nettoyerCorpsMessage(retirerTitreDuCorps(texteLigne.replace(titre, () => ''), titre), '');
+
+    fils.push({
+      id: id,
+      url: href.startsWith('http') ? href : ('https://support.google.com' + (href.startsWith('/') ? '' : '/') + href),
+      titre: titre,
+      apercu: apercu,
+      texteLigne: texteLigne,
+      ligne: ligne,
+      exclusion: exclusion
+    });
+  });
+
+  return fils;
+}
+
+/**
+ * Pose la pastille « brouillon prêt » sur la ligne d'un fil dans la liste, sans doublon (F5).
+ * @param {HTMLElement} ligne
+ * @param {string} idFil
+ */
+function poserPastilleBrouillonPret(ligne, idFil) {
+  if (!ligne) return;
+  const idBadge = 'pe-ready-pill-' + idFil;
+  if (document.getElementById(idBadge)) return;
+
+  const pastille = document.createElement('span');
+  pastille.id = idBadge;
+  pastille.className = 'pe-pastille-pret';
+  pastille.textContent = '✓ ' + libelleUi('badgeDraftReady', 'brouillon prêt');
+  ligne.appendChild(pastille);
+}
+
+/**
+ * Synchronise l'affichage des pastilles « brouillon prêt » avec le cache local (< 48 h).
+ * @param {Array<{id: string, ligne: HTMLElement}>} fils
+ * @returns {Promise<Array<string>>} Les identifiants déjà en cache
+ */
+async function synchroniserPastillesDepuisCache(fils) {
+  if (!fils || !fils.length) return [];
+  const prets = [];
+  const repondus = await lireFilsRepondus();
+  for (let i = 0; i < fils.length; i++) {
+    if (repondus[fils[i].id]) {
+      const pastille = document.getElementById('pe-ready-pill-' + fils[i].id);
+      if (pastille) pastille.remove();
+      continue;
+    }
+    const entree = await lireCacheLocalFil(fils[i].id);
+    if (entree && entree.texte) {
+      prets.push(fils[i].id);
+      poserPastilleBrouillonPret(fils[i].ligne, fils[i].id);
+    }
+  }
+  return prets;
+}
+
+/**
+ * Pause asynchrone entre deux appels successifs de pré-génération (2 s par défaut),
+ * immédiatement interruptible dès qu'un clic sur « Arrêter » survient.
+ *
+ * @param {number} delaiMs
+ * @returns {Promise<void>}
+ */
+function attendrePausePreGeneration(delaiMs) {
+  const duree = typeof delaiMs === 'number' && delaiMs >= 0 ? delaiMs : 2000;
+  if (duree === 0 || arretPreGenerationDemande) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    let fini = false;
+    const terminer = () => {
+      if (fini) return;
+      fini = true;
+      debloquerPausePreGeneration = null;
+      resolve();
+    };
+    const timer = setTimeout(terminer, duree);
+    debloquerPausePreGeneration = () => {
+      if (typeof clearTimeout === 'function') clearTimeout(timer);
+      terminer();
+    };
+  });
+}
+
+/**
+ * Interrompt immédiatement la pré-génération en cours : coupe la pause inter-appels,
+ * annule la requête HTTP active dans le Service Worker et met à jour l'interface sans délai.
+ */
+function demanderArretPreGeneration() {
+  if (!preGenerationEnCours) {
+    const btnStopInactif = document.getElementById('pe-pregen-stop-btn');
+    if (btnStopInactif) btnStopInactif.hidden = true;
+    return;
+  }
+
+  arretPreGenerationDemande = true;
+
+  if (typeof debloquerPausePreGeneration === 'function') {
+    debloquerPausePreGeneration();
+  }
+
+  sendMessage({
+    action: 'annulerPreGeneration'
+  }).catch(() => {});
+
+  const btnStop = document.getElementById('pe-pregen-stop-btn');
+  const statut = document.getElementById('pe-pregen-status');
+  if (btnStop) btnStop.hidden = true;
+  if (statut) {
+    statut.className = 'pe-statut-liste';
+    statut.textContent = '⏹️ ' + libelleUi('pregenStopped', 'Préparation interrompue');
+  }
+}
+
+/**
+ * Exécute séquentiellement la pré-génération des brouillons pour les fils éligibles visibles
+ * sur la liste, avec pause configurable entre les appels et pastille par ligne (F5).
+ *
+ * @returns {Promise<{generes: number, dejaPrets: number, ignores: number}>}
+ */
+async function executerPreGenerationListe() {
+  if (preGenerationEnCours) {
+    return { generes: 0, dejaPrets: 0, ignores: 0 };
+  }
+
+  const btn = document.getElementById('pe-pregen-btn');
+  const btnStop = document.getElementById('pe-pregen-stop-btn');
+  const statut = document.getElementById('pe-pregen-status');
+
+  const tousLesFils = extraireFilsVisiblesDeLaListe();
+  const repondus = await lireFilsRepondus();
+  const eligibles = tousLesFils.filter((f) => !f.exclusion.exclu && !repondus[f.id]);
+  let ignores = tousLesFils.length - eligibles.length;
+
+  const dejaEnCache = await synchroniserPastillesDepuisCache(eligibles);
+  const ensembleCache = {};
+  dejaEnCache.forEach((id) => { ensembleCache[String(id)] = true; });
+
+  // Un brouillon tiré du seul titre répondrait à côté : la ligne est laissée de côté
+  const aGenerer = eligibles.filter((f) => !ensembleCache[f.id] && f.apercu);
+  const sansExtrait = eligibles.filter((f) => !ensembleCache[f.id] && !f.apercu).length;
+
+  ignores += sansExtrait;
+  const mentionSansExtrait = sansExtrait
+    ? ' — ' + sansExtrait + ' ' + libelleUi('pregenNoExcerpt', 'sans extrait lisible')
+    : '';
+
+  if (aGenerer.length === 0) {
+    if (statut) {
+      statut.className = 'pe-statut-liste';
+      statut.textContent = dejaEnCache.length + ' ' + libelleUi('badgeDraftReady', 'brouillon prêt') +
+        (ignores > 0 ? ' (' + ignores + ' ignoré(s))' : '') + mentionSansExtrait;
+    }
+    return { generes: 0, dejaPrets: dejaEnCache.length, ignores: ignores };
+  }
+
+  const cfg = await getStorage(['callDelayMs']);
+  const pauseMs = (cfg && typeof cfg.callDelayMs === 'number' && cfg.callDelayMs >= 0)
+    ? cfg.callDelayMs
+    : 2000;
+
+  preGenerationEnCours = true;
+  arretPreGenerationDemande = false;
+
+  if (btn) btn.disabled = true;
+  if (btnStop) {
+    btnStop.disabled = false;
+    btnStop.hidden = false;
+  }
+
+  let generes = 0;
+  let interrompuParUtilisateur = false;
+
+  try {
+    for (let i = 0; i < aGenerer.length; i++) {
+      if (arretPreGenerationDemande) {
+        interrompuParUtilisateur = true;
+        break;
+      }
+
+      const fil = aGenerer[i];
+      if (statut) {
+        statut.className = 'pe-statut-liste';
+        statut.textContent = (i + 1) + ' / ' + aGenerer.length + ' — ' + fil.titre.slice(0, 48);
+      }
+
+      const langue = detecterLangueQuestion(fil.titre + '\n' + fil.apercu);
+      const rep = await sendMessage({
+        action: 'genererBrouillon',
+        cacheThreadId: fil.id,
+        thread: {
+          titre: fil.titre,
+          corps: fil.apercu,
+          extraitSeul: true,
+          langue: langue
+        }
+      });
+
+      if (arretPreGenerationDemande || (rep && rep.code === 'CANCELLED')) {
+        interrompuParUtilisateur = true;
+        break;
+      }
+
+      if (!rep || !rep.success) {
+        if (statut) {
+          statut.className = 'pe-statut-liste pe-statut-erreur';
+          statut.textContent = (rep && rep.error) ? rep.error : libelleUi('errNetwork', "Erreur réseau lors de l'appel au fournisseur d'IA.");
+        }
+        // Clé absente ou refusée : inutile de marteler l'API sur le reste de la liste
+        if (rep && (rep.code === 'MISSING_KEY' || /401|403|refusée|rejected/i.test(String(rep.error || '')))) {
+          break;
+        }
+      } else {
+        generes++;
+        poserPastilleBrouillonPret(fil.ligne, fil.id);
+      }
+
+      if (i < aGenerer.length - 1 && !arretPreGenerationDemande) {
+        await attendrePausePreGeneration(pauseMs);
+      }
+
+      if (arretPreGenerationDemande) {
+        interrompuParUtilisateur = true;
+        break;
+      }
+    }
+
+    if (statut && interrompuParUtilisateur) {
+      statut.className = 'pe-statut-liste';
+      statut.textContent = '⏹️ ' + libelleUi('pregenStopped', 'Préparation interrompue') +
+        ' (' + (generes + dejaEnCache.length) + ' / ' + eligibles.length + ')';
+    } else if (statut && (!statut.className.includes('pe-statut-erreur'))) {
+      statut.className = 'pe-statut-liste';
+      statut.textContent = (generes + dejaEnCache.length) + ' / ' + eligibles.length + ' ' +
+        libelleUi('badgeDraftReady', 'brouillon prêt') +
+        (ignores > 0 ? ' (' + ignores + ' exclu(s))' : '') + mentionSansExtrait;
+    }
+  } finally {
+    preGenerationEnCours = false;
+    arretPreGenerationDemande = false;
+    debloquerPausePreGeneration = null;
+    if (btn) btn.disabled = false;
+    if (btnStop) btnStop.hidden = true;
+  }
+
+  return { generes: generes, dejaPrets: dejaEnCache.length, ignores: ignores, interrompu: interrompuParUtilisateur };
+}
+
+/**
+ * Injecte la barre « Préparer les brouillons » en tête de liste lorsqu'une liste de fils
+ * est affichée à l'écran, et synchronise les pastilles existantes (F5).
+ * Ne pose rien si la page ne contient aucun fil (profil, paramètres, page vide).
+ */
+function initialiserPreGenerationListe() {
+  const fils = extraireFilsVisiblesDeLaListe();
+  if (!fils.length) {
+    retirerBarreListePreGeneration();
+    return;
+  }
+
+  synchroniserPastillesDepuisCache(fils);
+
+  if (document.getElementById('pe-list-pregen-bar')) {
+    return;
+  }
+
+  const premiereLigne = fils[0].ligne;
+  const conteneurListe = (premiereLigne && premiereLigne.parentElement) ? premiereLigne.parentElement : null;
+  if (!conteneurListe) return;
+
+  const barre = document.createElement('div');
+  barre.id = 'pe-list-pregen-bar';
+  barre.className = 'pe-barre-liste';
+  accorderAuTheme_(barre);
+
+  const btnPregen = document.createElement('button');
+  btnPregen.id = 'pe-pregen-btn';
+  btnPregen.type = 'button';
+  btnPregen.className = 'pe-btn-action pe-btn-primaire';
+  btnPregen.textContent = '⚡ ' + libelleUi('btnPrepareDrafts', 'Préparer les brouillons');
+  btnPregen.addEventListener('click', (evt) => {
+    if (evt && typeof evt.stopPropagation === 'function') evt.stopPropagation();
+    executerPreGenerationListe();
+  });
+
+  const btnStop = document.createElement('button');
+  btnStop.id = 'pe-pregen-stop-btn';
+  btnStop.type = 'button';
+  btnStop.className = 'pe-btn-action pe-btn-tonal';
+  btnStop.hidden = true;
+  btnStop.textContent = '⏹️ ' + libelleUi('btnStopPrepare', 'Arrêter');
+  btnStop.addEventListener('click', (evt) => {
+    if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
+    if (evt && typeof evt.stopPropagation === 'function') evt.stopPropagation();
+    demanderArretPreGeneration();
+  });
+
+  const statut = document.createElement('span');
+  statut.id = 'pe-pregen-status';
+  statut.className = 'pe-statut-liste';
+  statut.setAttribute('aria-live', 'polite');
+
+  barre.appendChild(btnPregen);
+  barre.appendChild(btnStop);
+  barre.appendChild(statut);
+
+  if (typeof conteneurListe.insertBefore === 'function') {
+    conteneurListe.insertBefore(barre, premiereLigne);
+  } else {
+    conteneurListe.appendChild(barre);
+  }
+}
+
+// Raccourcis clavier configurables (ex. Alt+1 à Alt+6) pour insérer une réponse type (F2).
+//
+// Gardés en mémoire : `preventDefault` n'agit que pendant l'événement. Lire le stockage
+// avant de l'appeler laissait le navigateur écrire « ¡ » (Alt+1 sur macOS) dans l'éditeur.
+const raccourcisEnMemoire = { charges: false, actifs: true, modeles: [] };
+
+/**
+ * Relit les modèles et le réglage d'activation des raccourcis.
+ * @returns {Promise<void>}
+ */
+async function rechargerRaccourcis() {
+  const cfg = await getStorage(['shortcutsEnabled']);
+  const modeles = await globalThis.PE_MODELES.chargerModelesSync();
+  raccourcisEnMemoire.actifs = !(cfg && cfg.shortcutsEnabled === false);
+  raccourcisEnMemoire.modeles = modeles;
+  raccourcisEnMemoire.charges = true;
+}
+
+if (globalThis.PE_MODELES && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  rechargerRaccourcis();
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changements) => {
+      if (Object.keys(changements).some((k) => k === 'shortcutsEnabled' || k.startsWith('reponsesTypes'))) {
+        rechargerRaccourcis();
+      }
+    });
+  }
+
+  document.addEventListener('keydown', async (event) => {
+    if (!window.location || !window.location.pathname || !window.location.pathname.includes('/thread/')) return;
+    if (!globalThis.PE_MODELES || typeof globalThis.PE_MODELES.raccourciDepuisEvenement !== 'function') return;
+
+    const combinaison = globalThis.PE_MODELES.raccourciDepuisEvenement(event);
+    if (!combinaison) return;
+
+    // Frappe survenue avant la fin du premier chargement : mieux vaut tard que rien
+    if (!raccourcisEnMemoire.charges) await rechargerRaccourcis();
+    if (!raccourcisEnMemoire.actifs) return;
+
+    const correspondant = raccourcisEnMemoire.modeles.find((m) => String(m.raccourci || '').toLowerCase() === combinaison.toLowerCase());
+    if (!correspondant) return;
+
+    if (typeof event.preventDefault === 'function') event.preventDefault();
+    await appliquerModeleType(correspondant, false);
+  });
 }
 
 /**
@@ -1245,10 +2728,11 @@ function creerBoutonPrincipal() {
     btn.innerHTML = '⏳ Analyse Gemini...';
     
     try {
-      const storageData = await getStorage(['webappUrl', 'geminiApiKey', 'sharedSecret']);
+      const storageData = await getStorage(['webappUrl', 'geminiApiKey', 'sharedSecret', 'referenceSite']);
       const webappUrl = storageData.webappUrl;
       const geminiApiKey = storageData.geminiApiKey || "";
       const sharedSecret = storageData.sharedSecret || "";
+      const referenceSite = storageData.referenceSite || "";
 
       if (!webappUrl) {
         alert("Veuillez d'abord configurer l'URL de la WebApp Google Apps Script dans les options de l'extension (clic sur l'icône de l'extension dans Chrome).");
@@ -1264,10 +2748,18 @@ function creerBoutonPrincipal() {
         return;
       }
 
+      const filDemande = idFilAffiche();
+
       // Une seule implémentation de l'extraction, partagée avec le parcours de relance.
       // Elle existait ici en double : toute correction de sélecteur devait être portée
       // aux deux endroits, et l'oubli n'était visible dans aucun test.
-      const { title, author, product, content } = extraireInfosThread();
+      const contexteFil = await attendreContexteBrouillon();
+      if (!contexteFil.corps && !accepterTitreSeul()) return;
+      const infos = extraireInfosThread();
+      const { title, author, product } = infos;
+      // La carte de l'auteur d'origine prime : le premier bloc de la page peut être une réponse
+      const details = infos.content.slice(infos.corps.length);
+      const content = (contexteFil.corps.endsWith(details) ? contexteFil.corps : contexteFil.corps + details).substring(0, MAX_CONTENT);
 
       const payload = {
         title: title,
@@ -1276,6 +2768,7 @@ function creerBoutonPrincipal() {
         product: product,
         content: content,
         apiKey: geminiApiKey,
+        referenceSite: referenceSite,
         secret: sharedSecret
       };
 
@@ -1315,6 +2808,11 @@ function creerBoutonPrincipal() {
         return;
       }
 
+      if (idFilAffiche() !== filDemande) {
+        alert("Vous avez changé de fil pendant la génération.\n\nLa proposition n'a pas été insérée : elle répond à la question précédente.");
+        return;
+      }
+
       const summaryText = data ? (data.summary || "") : "";
 
       // Avertir AVANT relecture quand la proposition ne doit pas être publiée telle quelle.
@@ -1330,6 +2828,10 @@ function creerBoutonPrincipal() {
         alert("⚠️ Chemin d'interface non sourcé\n\nLa réponse décrit une suite d'étapes (« cliquez sur… puis sélectionnez… ») sans qu'aucune source n'ait été consultée : les libellés viennent de la mémoire du modèle, donc d'un état passé de l'interface.\n\nVérifiez chaque nom de menu dans l'interface réelle avant de publier. Les options Google sont fréquemment renommées, déplacées ou supprimées.");
       } else if (data && data.confidence === 'FAIBLE') {
         alert("⚠️ Confiance faible\n\nGemini signale qu'il extrapole sur cette réponse. Vérifiez chaque affirmation avant de publier.");
+      }
+
+      if (globalThis.PE_MODELES && globalThis.PE_MODELES.evoqueLectureIncomplete(summaryText, title + '\n' + content)) {
+        alert("⚠️ Phrase à retirer\n\nLa proposition dit au demandeur que son message est incomplet ou mal affiché. C'est une limite de lecture de l'outil : supprimez cette phrase avant de publier.");
       }
 
       if (summaryText && data && data.truncated) {
@@ -1404,7 +2906,14 @@ let derniereUrl = '';
  */
 function reinitialiserEtatDuFil() {
   retirerDock();
+  retirerBarreListePreGeneration();
+  if (preGenerationEnCours) {
+    demanderArretPreGeneration();
+  }
   contenuEditeurMemorise = '';
+  brouillonDejaInsereSurCeFil = false;
+  generationBrouillonEnCours = false;
+  filDejaRepondu = false;
   diagnosticAffiche = false;
   tentativesDiagnostic = 0;
   analyseTerminee = false;
@@ -1418,13 +2927,18 @@ function initTracker() {
   }
 
   if (!window.location.pathname.includes('/thread/')) {
-    // Liste des questions, profil, brouillons : les boutons n'y ont rien à faire et
-    // recouvriraient l'interface de la console.
+    // Hors d'un fil ouvert : retirer les boutons de fil, et proposer F5 uniquement si
+    // la page affiche une liste de fils visibles.
     retirerDock();
+    initialiserPreGenerationListe();
     return;
   }
 
+  retirerBarreListePreGeneration();
   creerBoutonPrincipal();
+  creerBarreBrouillon();
+  if (analyseTerminee) programmerVerificationReponse();
+  else masquerBrouillonsSiDejaRepondu();
 
   // L'analyse s'arrête d'elle-même une fois le fil lu, ou le quota d'essais épuisé :
   // elle lit beaucoup de `innerText`, ce qui force un recalcul de mise en page.

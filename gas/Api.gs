@@ -86,7 +86,8 @@ function handleNouvelleQuestion_(data) {
     content,
     data.author || "Auteur inconnu",
     data.product || "Inconnu",
-    String(data.apiKey || '').trim()
+    String(data.apiKey || '').trim(),
+    String(data.referenceSite || '').trim()
   );
 
   return jsonOutput_({
@@ -132,7 +133,8 @@ function handleFollowUp_(data) {
     // Détermine le cadrage : réponse à une relance, ou première intervention
     // sur un fil auquel un autre bénévole a déjà répondu.
     peADejaRepondu: data.peADejaRepondu !== false,
-    apiKey: String(data.apiKey || '').trim()
+    apiKey: String(data.apiKey || '').trim(),
+    referenceSite: String(data.referenceSite || '').trim()
   });
 
   return jsonOutput_({

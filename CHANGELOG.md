@@ -2,6 +2,110 @@
 
 Toutes les modifications notables apportées à ce projet sont documentées dans ce fichier.
 
+## [Non publié]
+
+### 🛡️ Corrections de fiabilité des brouillons IA
+
+- **« Répondre » n'est plus pris pour un bouton d'envoi (`extension/selecteurs.js`)** : un `<button>` sans attribut `type` annonce `submit` par défaut dans Chrome, et la barrière anti-publication le bloquait. Un envoi explicite ou rattaché à un formulaire reste interdit.
+- **Aucun brouillon dans le mauvais fil (`extension/content.js`)** : changer de fil pendant une génération insérait la réponse dans le fil suivant. Les trois parcours (brouillon, proposition, relance) vérifient désormais le fil avant d'insérer.
+- **« Arrêter » interrompt vraiment la requête en cours (`extension/background.js`)**, et seulement celle de l'onglet concerné.
+- **Brouillon tronqué refusé** : un texte coupé par la limite de longueur n'est plus ni inséré ni mis en cache. Le budget passe à 8 192 jetons pour Gemini, dont la réflexion se déduit de la même enveloppe, et à 2 048 pour Claude.
+- **Test de connexion** : ne signale plus d'échec lorsque la clé et le modèle sont valides mais que la réponse est vide. Le délai de 30 s couvre aussi la lecture de la réponse.
+- **Réglages désactivés enfin respectés** : décocher les raccourcis ou vider la formule de politesse restait sans effet.
+- **Raccourcis `Alt+1` à `Alt+6`** : la frappe n'écrit plus de caractère parasite (« ¡ » sur macOS) dans l'éditeur.
+- **Bibliothèque de réponses types préservée (`extension/modeles.js`)** : une écriture refusée par Chrome Sync effaçait les modèles existants.
+- **Formule de politesse dans la langue du texte inséré**, et non dans celle de la question ; une langue non reconnue n'est plus annoncée comme du français au modèle.
+- **Accès à la WebApp rétabli (`extension/manifest.json`)** : `script.google.com` et `script.googleusercontent.com`, retirés en 1.17.0, sont de nouveau autorisés. Sans eux, Chrome masquait les pages d'erreur d'Apps Script et les messages détaillés (« WebApp introuvable », « connexion demandée ») cédaient la place à une erreur générique.
+- **Plus de brouillon sur un fil auquel vous avez déjà répondu (`extension/content.js`)** : bouton, brouillon préparé et pastille disparaissent, le cache du fil est supprimé et la pré-génération l'ignore. Le nom d'affichage doit être renseigné, et le fil ouvert une fois.
+- **Réponses types sans mention du compte (`extension/modeles.js`)** : « votre compte Gmail (fr) » devient « votre compte Google », y compris dans les modèles déjà enregistrés.
+- **Corps de la question perdu (`extension/content.js`)** : un avatar cliquable faisait ignorer la carte entière, et une question commençant par « Locked… » ou « J'ai la même question… » était effacée comme un libellé d'interface. L'extension attend désormais l'affichage du corps (3 s) et demande votre accord avant de générer sur le seul titre.
+- **Pré-génération** : une ligne sans extrait n'est plus préparée d'après son titre, et l'IA est prévenue lorsqu'elle ne lit qu'un extrait.
+- **Plus de « votre message ne s'affiche pas complètement » dans les réponses** : l'IA a interdiction d'évoquer ce qu'elle a pu lire, dans l'extension comme dans Apps Script et même avec un prompt personnalisé. Un brouillon qui le ferait malgré tout est écarté, y compris s'il était déjà en cache ; une proposition de la WebApp déclenche un avertissement.
+- **Tests** : suites 13, 34, 35, 36 et 37 étendues, chaque cas ayant d'abord échoué sur le code précédent.
+
+## [1.18.1] - 2026-12-20
+
+### ✨ Gras natif, URL cliquables et signature avec formule de politesse paramétrable
+
+> **Devoir repasser à la main sur chaque astérisque `**`, transformer les liens un par un et retaper sa formule de fin annule la moitié du gain d'un brouillon.**
+> L'insertion en texte brut (`insertText`) déposait littéralement les étoiles Markdown et laissait les adresses inertes dans l'éditeur riche de la Console. Les brouillons et réponses types sont désormais injectés en HTML riche assaini, avec votre formule de politesse et votre prénom ajoutés automatiquement.
+
+- **Rendu riche dans l'éditeur de la Console (`extension/modeles.js`, `extension/content.js`)** :
+  - Conversion de `**texte**` ainsi que de `** texte **` (avec espaces internes) en véritable gras `<strong>texte</strong>`, avec échappement HTML intégral contre toute injection.
+  - Transformation automatique des URL brutes (`https://...` et raccourcis officiels comme `g.co/recover`) et des liens Markdown `[Libellé](https://...)` en vrais hyperliens `<a href="...">` cliquables, en laissant la ponctuation de fin de phrase hors du lien.
+  - Passage de `execCommand('insertText')` à `execCommand('insertHTML')` assorti d'un repli DOM riche (`<p>`, `<ol>`, `<ul>`, `<li>`, `<strong>`, `<a href>`).
+- **Formule de politesse et prénom paramétrables (`extension/options.html`, `extension/options.js`, `extension/popup.html`, `extension/popup.js`, `extension/background.js`)** :
+  - Nouveaux champs **Votre prénom ou signature** et **Formule(s) de politesse** (français et anglais, supportant plusieurs variantes une par ligne ou un champ vide) dans la page d'options comme dans le popup rapide, synchronisés via `chrome.storage.sync`.
+  - Assemblage automatique sans doublon (`apposerClotureEtSignature`) sur tous les brouillons IA (F1, F2 adapté, F5 pré-généré) et sur les 6 réponses types.
+- **`tests/38-formatage-riche-et-signature.test.js`** : couvre `** texte **` et `**texte**`, l'échappement anti-XSS, les liens cliquables ponctués, la signature FR/EN sans doublon et l'appel effectif à `execCommand('insertHTML')` (**34 suites de tests vertes**).
+
+## [1.18.0] - 2026-12-20
+
+### ⚡ Pré-génération séquentielle des brouillons depuis la liste des résultats (F5)
+
+> **Ouvrir sa file « Aucune réponse » le matin et trouver ses brouillons déjà prêts à relire au fil de la lecture, au lieu d'attendre chaque génération devant une boîte vide.**
+> Sur un gros volume quotidien, ces quelques secondes d'attente répétées à chaque fil cassent le rythme de diagnostic. La pré-génération prépare les brouillons en arrière-plan depuis la liste — en écartant d'elle-même tout ce qui n'est pas une vraie question ouverte — pour que chaque ouverture de fil aille droit à l'essentiel : relire, ajuster, décider.
+
+- **Bouton « ⚡ Préparer les brouillons » sur la liste des fils (`extension/content.js`, `extension/styles.css`)** :
+  - Apparaît automatiquement en tête de liste dès que des fils sont affichés, avec progression en direct (`X / Y`) et bouton **Arrêter**.
+  - Traitement **strictement séquentiel** avec pause configurable entre deux appels (`2 000 ms` par défaut dans les options) et arrêt immédiat en cas de clé absente ou refusée.
+  - Pose d'une pastille **« ✓ brouillon prêt »** sur chaque ligne préparée ou déjà présente dans le cache.
+- **Exclusion automatique des fils sans question ouverte (`extension/modeles.js`, `evaluerExclusionFilListe`)** :
+  - Ignore les **guides de la communauté**, les **vidéos**, les **fils verrouillés** ainsi que les fils disposant déjà d'une **réponse d'expert** ou recommandée.
+  - N'appelle pas de nouveau l'API pour un fil dont le brouillon en cache a moins de 48 h.
+- **Proposition immédiate à l'ouverture du fil (`proposerBrouillonPrepareSiDisponible`)** :
+  - Lorsqu'un fil doté d'un brouillon en cache (< 48 h) est ouvert, la barre d'outils propose **« ⚡ Insérer le brouillon préparé »**, qui insère le texte dans l'éditeur **sans aucun nouvel appel IA**, active le bouton « Publier » natif et conserve la confirmation anti-écrasement.
+  - Expiration automatique après **48 h** à la lecture comme à la génération, complétée par le bouton **Vider le cache des brouillons** dans les options.
+- **`tests/37-pregeneration-liste-f5.test.js`** : vérifie l'exclusion des 4 catégories (guide, vidéo, verrouillé, réponse d'expert), l'expiration à 48 h, la séquentialité stricte avec pause, les pastilles, l'insertion sans nouvel appel et l'absence totale de clic public pendant tout le parcours F5 (**33 suites de tests vertes**).
+
+## [1.17.0] - 2026-12-20
+
+### ✍️ Brouillons assistés par IA et bibliothèque de réponses types directement dans l'extension
+
+> **Répondre chaque jour à des dizaines de fils sans perdre sa voix ni céder le moindre geste public à un automate.**
+> Répéter pour la centième fois la règle des 7 jours sur les appareils, l'impossibilité d'envoyer une pièce d'identité pour un compte personnel ou les étapes de sécurisation d'un compte piraté use le temps d'un bénévole là où son jugement compte le plus : le diagnostic et la relecture finale. L'extension prépare désormais le brouillon ou insère le modèle adapté en un raccourci — et s'interdit par construction tout clic sur « Publier », « Voter » ou « Marquer ».
+
+- **Génération IA directe depuis le Service Worker (`extension/background.js`, F3)** :
+  - Prise en charge native de **Google Gemini** (`gemini-3.8-flash` par défaut, en-tête `x-goog-api-key`) et d'**Anthropic Claude** (`api.anthropic.com/v1/messages` avec `anthropic-dangerous-direct-browser-access: true`), modèle librement configurable.
+  - Délai d'expiration strict de 30 s (`AbortController`), verrou d'unicité d'une génération à la fois par onglet (`chrome.storage.session`), compteur d'appels du jour (`chrome.storage.local`), purge automatique à 48 h du cache des brouillons et masquage systématique des clés API.
+- **Bouton « Brouillon » et insertion compatible framework (`extension/content.js`, `extension/styles.css`, F1 & F4)** :
+  - Lecture complète du fil : titre, corps, produit et catégorie, plateforme (`Android`, `iOS`, `Web`), prénom/pseudo de l'auteur, langue et réponses déjà publiées.
+  - Séquence `beforeinput` → `execCommand('insertText')` / paragraphes et listes DOM → `input` activant immédiatement le bouton « Publier » natif de la Console.
+  - **Protection anti-écrasement** : demande systématiquement confirmation avant de remplacer un texte déjà saisi dans l'éditeur.
+  - **Barrière anti-publication (`extension/selecteurs.js`, §2)** : registre centralisé de tous les sélecteurs DOM et blocage structurel de toute interaction autre que l'ouverture de l'éditeur via « Répondre ».
+- **Bibliothèque des 6 réponses types (`extension/modeles.js`, F2)** :
+  - Six modèles livrés par défaut, variables `{prenom}`, `{produit}`, `{langue}`, menu déroulant à côté de « Brouillon », option **« Adapter avec l'IA »**, raccourcis clavier `Alt+1` à `Alt+6` compatibles AZERTY, synchronisation `chrome.storage.sync` (avec segmentation automatique > 6 Ko) et export/import JSON.
+- **Page d'options complète et interface bilingue FR/EN (`extension/options.html`, `extension/options.css`, `extension/options.js`, `extension/_locales/fr`, `extension/_locales/en`, `extension/i18n.js`, §5 & §6)** :
+  - Édition du fournisseur, du modèle, des clés masquées, du prompt système (avec « Rétablir par défaut »), des réponses types, test de connexion en direct et vidage du cache.
+  - Permissions du manifeste resserrées à `"storage"` et aux seuls domaines nécessaires (`support.google.com/s/community/*`, `generativelanguage.googleapis.com/*`, `api.anthropic.com/*`).
+- **Trois nouvelles suites de tests d'acceptation (`tests/34-*`, `tests/35-*`, `tests/36-*`)** : 32 fichiers de test au total, couvrant Gemini/Claude, l'anti-publication par traçage exhaustif des clics/submits, le non-écrasement, la navigation SPA sur 5 fils sans doublon, l'aller-retour JSON des 6 modèles et la parité FR/EN.
+
+## [1.16.1] - 2026-12-19
+
+### 🔗 Résolution des sous-pages masquées par `googleSearch` sur le site de ressources
+
+> **L'article pertinent avait bien été trouvé par `googleSearch`, lu par Gemini... et pourtant jamais cité.**
+> En production, l'outil `googleSearch` de Gemini ne montre souvent au générateur de texte que l'extrait de la page et le domaine nu (`title: "faucheux.bzh"`), tandis que l'URL complète de l'article n'existe que dans `candidate.groundingMetadata.groundingChunks` (derrière une redirection `vertexaisearch.cloud.google.com/grounding-api-redirect/...`). Interdire simultanément au modèle de deviner le chemin et d'écrire l'adresse racine l'empêchait de produire la moindre référence — et s'il écrivait malgré tout l'adresse racine, le filtre serveur la supprimait.
+
+- **Levée du blocage croisé (`gas/Gemini.gs`)** : le prompt sépare désormais la **vérification** (toujours lancer en parallèle une requête `site:<domaine>` hors `CLARIFICATION`) de la **citation** (uniquement si une page précise répond directement au problème). Lorsque `googleSearch` masque le chemin complet derrière le nom de domaine, Gemini écrit `Titre précis : https://<domaine>` et `choisirArticleSiteReference_` remplace automatiquement ce marqueur par la vraie sous-page précise issue de `groundingChunks`. Si `groundingChunks` ne contient aucune sous-page (ou seulement la page d'accueil), la ligne reste intégralement supprimée.
+- **Complément via `groundingSupports` (`completerSourceSiteReference_`)** : lorsque `groundingSupports` prouve que Gemini s'est directement appuyé sur une sous-page précise du site configuré pour rédiger sa réponse mais a omis la ligne de source finale, le backend vérifie l'URL (non-404), extrait son vrai `<title>` HTML et l'ajoute proprement en fin de réponse. Un résultat de recherche non utilisé dans la réponse n'est jamais injecté.
+- **Réglage accessible directement depuis le popup de l'extension (`extension/popup.html`, `extension/popup.js`, `extension/content.js`, `gas/Api.gs`, `gas/Config.gs`)** : le champ **Site de ressources complémentaire (optionnel)** peut désormais être renseigné aussi bien dans le popup Chrome que dans le panneau Google Sheets, sans jamais être persisté côté serveur lors d'un appel `doPost`.
+- **Tests étendus (`tests/33-site-ressources-pertinent.test.js`, `tests/32-popup-enregistrement-partiel.test.js`)** : couverture du masquage de chemin par `googleSearch`, de l'attribution `groundingSupports` avec extraction `<title>`, du non-déclenchement sur `CLARIFICATION` ou résultat inutilisé, et de la saisie depuis le popup.
+
+## [1.16.0] - 2026-12-19
+
+### 🎯 Citer sa propre ressource quand elle débloque vraiment — et se taire tout le reste du temps
+
+> **On croit souvent qu'entre citer son site partout et s'interdire d'en parler, il faut choisir un camp. Les deux sont une erreur.**
+> Coller son lien au bas de chaque réponse transforme un coup de main bénévole en prospectus et décrédibilise immédiatement son auteur sur un forum public. Mais quand vous avez déjà rédigé le guide pas-à-pas, le script Apps Script ou l'outil précis que la fiche générique du Centre d'aide effleure à peine, priver la personne de cette page par principe ne l'aide pas davantage. La vraie discipline consiste à n'en parler que le jour où l'article exact existe et répond pile à la question posée.
+
+- **Réglage optionnel `PE_REFERENCE_SITE` (`gas/Config.gs`, `gas/Ui.gs`, `gas/Sidebar.html`)** : nouvelle carte **Site de ressources complémentaire** dans le panneau de contrôle, vide par défaut pour préserver la neutralité du projet sous licence MIT. Le domaine ou l'URL saisis sont validés et normalisés côté serveur (`normaliserSiteReference_`, `getSiteReference_`, `setSiteReference_`).
+- **Recherche ciblée conditionnelle (`gas/Gemini.gs`)** : lorsqu'un site est configuré, le modèle peut lancer une recherche `googleSearch` avec `site:<domaine>` sur les sujets techniques qui s'y prêtent, tout en conservant la priorité à `support.google.com` et l'interdiction explicite de toute mention systématique.
+- **Double garde-fou déterministe dans `cleanAndValidateUrls_` (`gas/Gemini.gs`)** :
+  - **Zéro autopromotion générique** : la page d'accueil nue du site configuré (ou l'index de sa section) est systématiquement supprimée par `estRacineDuSiteReference_`, même si `googleSearch` l'a remontée.
+  - **Zéro URL devinée ou soft-404** : contrairement aux liens généraux, une page du site configuré doit impérativement figurer dans `groundingChunks` (`estUrlVerifieeParGrounding_`) **et** ne pas répondre en 404. Si le modèle invente un chemin ou recopie le domaine présent dans la consigne système sans résultat `googleSearch`, la ligne de source est intégralement retirée.
+- **`tests/33-site-ressources-pertinent.test.js` et `tests/28-panneau-de-controle.test.js`** : vérification de l'absence de domaine codé en dur, de la validation serveur, de l'aller-retour dans le panneau, de la conservation des articles réellement trouvés par `googleSearch` (y compris via redirection Vertex ou sous-domaine applicatif) et de l'élimination systématique de la page d'accueil et des chemins inventés.
+
 ## [1.15.1] - 2026-10-29
 
 ### 💾 Le popup enregistre ce qui est rempli

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="optTitle">Options – Brouillons assistés par IA</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="page-header">
+      <div>
+        <h1 data-i18n="optTitle">Options – Brouillons assistés par IA</h1>
+        <p class="subtitle" data-i18n="optSubtitle">Configurez votre fournisseur d'IA, votre prompt système et votre bibliothèque de réponses types. Aucune réponse n'est jamais publiée automatiquement.</p>
+      </div>
+      <div class="daily-badge" aria-live="polite">
+        <span data-i18n="optDailyCalls">Appels effectués aujourd'hui :</span>
+        <strong id="dailyCallsValue">0</strong>
+      </div>
+    </header>
+
+    <main class="cards-grid">
+      <!-- 1. Fournisseur, modèle et clés API -->
+      <section class="card">
+        <h2 data-i18n="optSectionProvider">Fournisseur d'IA et modèle</h2>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="aiProvider" data-i18n="optProviderLabel">Fournisseur actif</label>
+            <select id="aiProvider">
+              <option value="gemini">Google Gemini</option>
+              <option value="claude">Anthropic Claude</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="aiModel" data-i18n="optModelLabel">Nom du modèle</label>
+            <input type="text" id="aiModel" placeholder="gemini-3.8-flash">
+          </div>
+        </div>
+
+        <div class="field" id="geminiKeyGroup">
+          <label for="geminiApiKey" data-i18n="optGeminiKeyLabel">Clé API Gemini (stockée localement)</label>
+          <div class="secret-input-wrap">
+            <input type="password" id="geminiApiKey" autocomplete="off" placeholder="AIza...">
+            <button type="button" class="icon-btn" id="toggleGeminiKey" aria-label="Afficher ou masquer la clé Gemini">👁️</button>
+          </div>
+        </div>
+
+        <div class="field" id="claudeKeyGroup">
+          <label for="claudeApiKey" data-i18n="optClaudeKeyLabel">Clé API Claude (stockée localement)</label>
+          <div class="secret-input-wrap">
+            <input type="password" id="claudeApiKey" autocomplete="off" placeholder="sk-ant-...">
+            <button type="button" class="icon-btn" id="toggleClaudeKey" aria-label="Afficher ou masquer la clé Claude">👁️</button>
+          </div>
+        </div>
+
+        <div class="actions-bar">
+          <button type="button" class="btn btn-tonal" id="testConnectionBtn" data-i18n="optBtnTestConnection">Tester la connexion</button>
+          <span id="testConnectionStatus" class="inline-status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <!-- 2. Formule de politesse et signature -->
+      <section class="card">
+        <h2 data-i18n="optSectionSignature">Formule de politesse et signature</h2>
+        <p class="hint" style="margin-bottom:14px;" data-i18n="optSignatureHint">Ajoutées automatiquement à la fin de chaque brouillon et réponse type. Vous pouvez saisir plusieurs formules (une par ligne) pour varier naturellement, ou laisser vide.</p>
+
+        <div class="field">
+          <label for="peSignature" data-i18n="optSignatureNameLabel">Votre prénom ou signature en fin de message</label>
+          <input type="text" id="peSignature" placeholder="ex. Fabrice">
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="closingFormulaFr" data-i18n="optClosingFrLabel">Formule(s) de politesse (français)</label>
+            <textarea id="closingFormulaFr" rows="3" placeholder="Bien cordialement,"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="closingFormulaEn" data-i18n="optClosingEnLabel">Formule(s) de politesse (anglais)</label>
+            <textarea id="closingFormulaEn" rows="3" placeholder="Best regards,"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Prompt système -->
+      <section class="card">
+        <div class="card-header-inline">
+          <h2 data-i18n="optSectionPrompt">Prompt système</h2>
+          <button type="button" class="btn btn-outline" id="resetPromptBtn" data-i18n="optBtnResetPrompt">Rétablir par défaut</button>
+        </div>
+        <div class="field">
+          <label for="systemPrompt" class="sr-only" data-i18n="optSectionPrompt">Prompt système</label>
+          <textarea id="systemPrompt" rows="12"></textarea>
+        </div>
+      </section>
+
+      <!-- 3. Bibliothèque des réponses types -->
+      <section class="card">
+        <div class="card-header-inline">
+          <div>
+            <h2 data-i18n="optSectionTemplates">Bibliothèque de réponses types</h2>
+            <p class="hint" data-i18n="optTemplatesHint">Variables disponibles : {prenom}, {produit}, {langue}. Synchronisées via votre profil Chrome.</p>
+          </div>
+          <div class="toolbar-buttons">
+            <button type="button" class="btn btn-tonal" id="addTemplateBtn" data-i18n="optBtnAddTemplate">Ajouter un modèle</button>
+            <button type="button" class="btn btn-outline" id="resetTemplatesBtn" data-i18n="optBtnResetTemplates">Rétablir les 6 modèles par défaut</button>
+            <button type="button" class="btn btn-outline" id="exportTemplatesBtn" data-i18n="optBtnExportJson">Exporter en JSON</button>
+            <button type="button" class="btn btn-outline" id="importTemplatesBtn" data-i18n="optBtnImportJson">Importer un JSON</button>
+            <input type="file" id="importTemplatesFile" accept="application/json,.json" hidden>
+          </div>
+        </div>
+
+        <div id="templatesContainer" class="templates-list"></div>
+      </section>
+
+      <!-- 4. Raccourcis, cadence et cache -->
+      <section class="card">
+        <h2 data-i18n="optSectionShortcuts">Raccourcis, cadence et cache</h2>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="peDisplayName" data-i18n="optDisplayNameLabel">Nom d'affichage sur le forum (repérage des relances)</label>
+            <input type="text" id="peDisplayName" placeholder="ex. Fabrice_Fx">
+          </div>
+
+          <div class="field">
+            <label for="callDelayMs" data-i18n="optDelayLabel">Pause entre les appels successifs (ms)</label>
+            <input type="number" id="callDelayMs" min="500" max="30000" step="250" value="2000">
+          </div>
+        </div>
+
+        <div class="switch-row">
+          <input type="checkbox" id="shortcutsEnabled" checked>
+          <label for="shortcutsEnabled">Activer les raccourcis clavier des réponses types (ex. Alt+1 à Alt+6)</label>
+        </div>
+
+        <div class="actions-bar">
+          <button type="button" class="btn btn-outline" id="clearCacheBtn" data-i18n="optBtnClearCache">Vider le cache des brouillons</button>
+          <span id="cacheStatus" class="inline-status" aria-live="polite"></span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="sticky-save-bar">
+      <span id="globalSaveStatus" class="inline-status" aria-live="polite"></span>
+      <button type="button" class="btn btn-primary" id="saveOptionsBtn" data-i18n="optBtnSave">Enregistrer les options</button>
+    </footer>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="modeles.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,179 @@
+{
+  "extName": {
+    "message": "AI Draft Assistant – Help Community"
+  },
+  "extDescription": {
+    "message": "Generates AI-assisted reply drafts and canned responses directly in the Community Console editor, never posting automatically."
+  },
+  "btnDraft": {
+    "message": "Draft"
+  },
+  "btnDraftGenerating": {
+    "message": "Generating…"
+  },
+  "btnDraftInserted": {
+    "message": "Draft inserted"
+  },
+  "btnDraftRegenerate": {
+    "message": "Regenerate"
+  },
+  "btnTemplates": {
+    "message": "Canned replies"
+  },
+  "chkAdaptWithAi": {
+    "message": "Adapt with AI"
+  },
+  "confirmOverwriteTitle": {
+    "message": "Text is already present in the editor"
+  },
+  "confirmOverwriteBody": {
+    "message": "Do you want to replace the text currently typed in the reply box?"
+  },
+  "confirmBtnReplace": {
+    "message": "Replace current text"
+  },
+  "confirmBtnRegenerate": {
+    "message": "Regenerate and replace"
+  },
+  "confirmBtnCancel": {
+    "message": "Cancel"
+  },
+  "warnEditorNotFound": {
+    "message": "Editor not found – selector update required"
+  },
+  "warnReplyButtonNotFound": {
+    "message": "Reply button not found – selector update required"
+  },
+  "errMissingKeyGemini": {
+    "message": "Missing Gemini API key. Open extension options to configure it."
+  },
+  "errMissingKeyClaude": {
+    "message": "Missing Claude API key. Open extension options to configure it."
+  },
+  "errInvalidKey": {
+    "message": "API key rejected by provider. Check your key in extension options."
+  },
+  "errQuota": {
+    "message": "Quota or rate limit reached (HTTP 429). Please wait a moment and try again."
+  },
+  "errTimeout": {
+    "message": "Request timed out (30s). Check your connection or try again."
+  },
+  "errTabBusy": {
+    "message": "A draft generation is already running in this tab."
+  },
+  "errNetwork": {
+    "message": "Network error while contacting the AI provider."
+  },
+  "optTitle": {
+    "message": "Options – AI-Assisted Drafts"
+  },
+  "optSubtitle": {
+    "message": "Configure your AI provider, system prompt, and canned response library. Replies are never published automatically."
+  },
+  "optSectionProvider": {
+    "message": "AI provider and model"
+  },
+  "optProviderLabel": {
+    "message": "Active provider"
+  },
+  "optModelLabel": {
+    "message": "Model name"
+  },
+  "optGeminiKeyLabel": {
+    "message": "Gemini API key (stored locally)"
+  },
+  "optClaudeKeyLabel": {
+    "message": "Claude API key (stored locally)"
+  },
+  "optDailyCalls": {
+    "message": "API calls today:"
+  },
+  "optBtnTestConnection": {
+    "message": "Test connection"
+  },
+  "optSectionPrompt": {
+    "message": "System prompt"
+  },
+  "optBtnResetPrompt": {
+    "message": "Reset to default"
+  },
+  "optSectionTemplates": {
+    "message": "Canned response library"
+  },
+  "optTemplatesHint": {
+    "message": "Available variables: {prenom}, {produit}, {langue}. Synced across your Chrome profile."
+  },
+  "optBtnAddTemplate": {
+    "message": "Add template"
+  },
+  "optBtnResetTemplates": {
+    "message": "Reset 6 default templates"
+  },
+  "optBtnExportJson": {
+    "message": "Export JSON"
+  },
+  "optBtnImportJson": {
+    "message": "Import JSON"
+  },
+  "optSectionShortcuts": {
+    "message": "Shortcuts, pacing, and cache"
+  },
+  "optDisplayNameLabel": {
+    "message": "Forum display name (follow-up detection)"
+  },
+  "optDelayLabel": {
+    "message": "Delay between sequential calls (ms)"
+  },
+  "optBtnClearCache": {
+    "message": "Clear draft cache"
+  },
+  "optBtnSave": {
+    "message": "Save options"
+  },
+  "optSavedSuccess": {
+    "message": "Options saved."
+  },
+  "optCacheCleared": {
+    "message": "Draft cache cleared."
+  },
+  "popupOpenOptions": {
+    "message": "Open full options (templates, prompt, test)"
+  },
+  "btnPrepareDrafts": {
+    "message": "Prepare drafts"
+  },
+  "btnStopPrepare": {
+    "message": "Stop"
+  },
+  "badgeDraftReady": {
+    "message": "draft ready"
+  },
+  "btnInsertPrepared": {
+    "message": "Insert prepared draft"
+  },
+  "optSectionSignature": {
+    "message": "Closing formula and signature"
+  },
+  "optSignatureHint": {
+    "message": "Automatically appended to every draft and canned reply. Enter multiple lines to rotate randomly, or leave blank."
+  },
+  "optSignatureNameLabel": {
+    "message": "Your first name or signature at end of post"
+  },
+  "optClosingFrLabel": {
+    "message": "Closing formula(s) (French)"
+  },
+  "optClosingEnLabel": {
+    "message": "Closing formula(s) (English)"
+  },
+  "pregenStopped": {
+    "message": "Preparation stopped"
+  },
+  "errTruncated": { "message": "Incomplete draft: the model hit its length limit. Nothing was inserted, please generate again." },
+  "warnThreadChanged": { "message": "You switched threads during generation: the draft was not inserted." },
+  "confirmTitleOnly": { "message": "The question text could not be read on this page.\n\nGenerate a draft from the title only?" },
+  "preparedFromExcerpt": { "message": "Prepared from the list, using only the title and excerpt. “Draft” reads the full question." },
+  "pregenNoExcerpt": { "message": "without a readable excerpt" },
+  "errInternalLeak": { "message": "Draft discarded: the AI told the author their message was incomplete. Run “Draft” again from the thread." }
+}

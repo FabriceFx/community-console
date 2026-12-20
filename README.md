@@ -1,6 +1,6 @@
 # Assistant de réponse Community Console (PE Tracker)
 
-[![Version](https://img.shields.io/badge/version-1.15.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.18.2-blue.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest_V3-green.svg)](extension/manifest.json)
 [![Google Apps Script](https://img.shields.io/badge/Backend-Google_Apps_Script-blue.svg)](gas/)
@@ -34,6 +34,7 @@ Cet outil est destiné aux **Product Experts (PE) Google**. Il rédige une propo
 - **Alerte sur les chemins d'interface non sourcés** : Une procédure « cliquez ici puis là » rédigée sans qu'aucune source n'ait été consultée provient de la mémoire du modèle, donc d'un état passé de l'interface. Les libellés de menus Google étant fréquemment renommés ou supprimés, ces réponses sont rétrogradées en confiance faible et signalées avant publication.
 - **Formules de clôture personnalisables, dans les cinq langues** : Vos propres phrases, saisies dans le panneau de contrôle, une par ligne, tirées sans répétition immédiate. Un champ est proposé pour chacune des langues gérées — français, anglais, allemand, espagnol, italien. Un tiret seul déclare une clôture vide : le message s'arrête alors sur le fond, sans transition artificielle avant la signature.
 - **Signature configurable** : Le nom apposé au bas de chaque message se saisit dans le panneau de contrôle et s'applique à toutes les langues. Laissé vide, le message n'est pas signé et s'arrête sur sa formule de clôture.
+- **Site de ressources complémentaire (optionnel, pertinent uniquement)** : Un Product Expert qui publie des guides ou des outils techniques peut indiquer son domaine dans le panneau de contrôle Google Sheets ou directement dans le popup de l'extension Chrome. Gemini n'en cite une page **que** si `googleSearch` y trouve un article ou un outil précis répondant directement au problème posé — jamais la page d'accueil, jamais une URL devinée, jamais de façon systématique.
 - **Filtre anti-tics** : Suppression automatique des formules « Voici les étapes à suivre », « En résumé », « Il est important de noter que », « J'espère que cela vous aidera », des titres décoratifs et des séparateurs.
 - **Procédure officielle de récupération de compte** : Toute réponse portant sur une perte d'accès se termine par `https://g.co/recover`, avec une phrase d'introduction adaptée selon que la personne a déjà tenté la procédure ou non. Ce lien est protégé contre la validation HTTP et ne peut jamais être supprimé d'une réponse.
 - **Sources officielles systématiques** : Dès que la recherche fait remonter un article du Centre d'aide pertinent, il est cité en fin de réponse. Un lien n'est supprimé que si son inexistence est **prouvée** (404 confirmé) : un incident réseau ou un 503 ne le fait plus disparaître.
@@ -87,7 +88,9 @@ Cet outil est destiné aux **Product Experts (PE) Google**. Il rédige une propo
    - Recopiez-le ensuite dans le popup de l'extension Chrome.
 4. Dans la carte **Signature**, saisissez le nom à apposer au bas de vos messages, puis **Sauvegarder**.
    - Tant que ce champ est vide, les messages générés ne sont pas signés. Ce n'est pas une erreur : tous les bénévoles ne signent pas leurs réponses.
-5. Dans la carte **Formules de clôture**, remplacez les phrases proposées par les vôtres, langue par langue.
+5. *(Optionnel)* Dans la carte **Site de ressources complémentaire**, indiquez votre domaine ou site d'articles techniques (par exemple `https://exemple.fr`), puis cliquez sur **Enregistrer**.
+   - Seuls les articles précis remontés par `googleSearch` et directement utiles au fil traité pourront être cités en complément du Centre d'aide Google ; la page d'accueil est toujours exclue.
+6. Dans la carte **Formules de clôture**, remplacez les phrases proposées par les vôtres, langue par langue.
    - Ces phrases signent votre style autant que votre nom : les valeurs livrées par défaut sont des exemples, pas des recommandations.
 
 #### ⚠️ Mettre à jour le backend
@@ -111,10 +114,49 @@ Une mise à jour qui ajoute une portée OAuth (c'est le cas de la v1.14.0, avec 
 ---
 
 ### 💡 Utilisation
-1. Ouvrez un thread sur la Google Community Console.
-2. Cliquez sur le bouton **« ✍️ Proposer une réponse »** en bas de l'écran.
-3. L'extension lit le fil, demande une proposition à Gemini, clique sur **Répondre** et place le texte dans le champ d'édition. Rien n'est publié automatiquement : la relecture vous appartient.
-4. Relisez, adaptez au besoin et cliquez sur **Publier** : si vous modifiez la proposition, votre version est automatiquement capturée pour affiner les prochaines générations selon votre style réel.
+1. **Depuis la liste des fils (« Aucune réponse »)** : cliquez sur **« ⚡ Préparer les brouillons »** pour pré-générer séquentiellement les brouillons des questions ouvertes visibles (en ignorant automatiquement les guides, vidéos, fils verrouillés et fils déjà répondus par un expert). Une pastille **« ✓ brouillon prêt »** s'affiche sur chaque ligne prête.
+2. **Dans un fil** : cliquez sur **« ⚡ Insérer le brouillon préparé »** (instantané, sans appel réseau) ou sur **« ✍️ Brouillon »** (ou choisissez l'une des **« 📋 Réponses types »** / `Alt+1` à `Alt+6`).
+3. L'extension ouvre l'éditeur via **Répondre** et y dépose le texte. **Rien n'est jamais publié automatiquement** : la relecture et le clic sur **Publier** restent exclusivement les vôtres.
+
+---
+
+### ✨ Brouillons IA & Réponses types (Mode autonome dans l'extension)
+
+#### 1. Installation et configuration des clés
+1. Rechargez l'extension non empaquetée (`extension/`) dans `chrome://extensions/`.
+2. Cliquez sur l'icône de l'extension puis sur **« ⚙️ Ouvrir toutes les options »** (ou clic droit sur l'icône > *Options*).
+3. Choisissez votre fournisseur :
+   - **Google Gemini** *(par défaut)* : modèle par défaut `gemini-3.8-flash` (modifiable), clé API saisie localement et envoyée uniquement via l'en-tête `x-goog-api-key` à `generativelanguage.googleapis.com`.
+   - **Anthropic Claude** *(en option)* : modèle modifiable (ex. `claude-haiku-4-5-20251001` ou `claude-sonnet-4-5`), clé API envoyée uniquement à `api.anthropic.com/v1/messages`.
+4. Cliquez sur **Tester la connexion** pour valider la clé et le modèle, renseignez votre **prénom / signature** et votre **formule de politesse**, puis cliquez sur **Enregistrer les options**.
+5. Les clés API sont stockées exclusivement dans `chrome.storage.local` (jamais synchronisées dans le cloud, jamais journalisées). Les modèles de réponses types sont stockés dans `chrome.storage.sync` et exportables/importables en JSON.
+
+#### 2. Garanties et limites
+- **Zéro action publique automatique** : l'extension s'interdit tout clic sur *Publier*, *Envoyer*, *Voter*, *Recommander* ou *Marquer comme réponse*. La barrière `PE_SELECTEURS.cliquerOuvertureEditeurSeulement` dans `extension/selecteurs.js` bloque structurellement toute action autre que l'ouverture locale de l'éditeur (*Répondre*).
+- **Protection du texte en cours** : si l'éditeur contient déjà du texte tapé à la main ou un précédent brouillon, une confirmation explicite est toujours demandée avant tout remplacement.
+- **Fils où vous avez déjà répondu** : le bouton **« ✍️ Brouillon »**, le brouillon préparé et la pastille **« ✓ brouillon prêt »** disparaissent. Cela suppose votre **nom d'affichage** renseigné. La liste n'indique pas qui a répondu : un fil n'y est reconnu qu'après avoir été ouvert une fois (mémoire de 90 jours, sur cet ordinateur).
+- **Pré-génération depuis la liste** : seuls le titre et l'extrait visibles sur la ligne sont transmis à l'IA, pas la question entière ni les réponses déjà publiées. Un brouillon préparé est donc moins précis que celui du bouton **« ✍️ Brouillon »**, qui lit tout le fil. Une ligne sans extrait lisible n'est pas préparée.
+- **Question illisible** : si le corps n'apparaît pas dans les 3 secondes, l'extension demande votre accord avant de générer à partir du seul titre.
+- **Cadence et garde-fous** : délai d'expiration de 30 s par appel, une seule génération active à la fois par onglet, compteur quotidien visible dans les options, et purge automatique après 48 h de tout brouillon en cache.
+
+#### 3. Sélecteurs DOM utilisés et méthode de mise à jour
+Tous les sélecteurs de la Console sont regroupés dans un fichier unique : `extension/selecteurs.js` (`PE_SELECTEURS.SELECTEURS`). Les attributs stables (`aria-label`, `role`, `contenteditable`, `href`) sont systématiquement interrogés avant les classes compilées `scTailwind*` :
+
+| Rôle | Sélecteurs principaux (`extension/selecteurs.js`) |
+|---|---|
+| Éditeur de réponse (`editeurReponse`) | `[contenteditable="true"][role="textbox"]`, `.scTailwindEditorEditorcontent [contenteditable="true"]`, `[contenteditable="true"]`, `[role="textbox"]`, `textarea` |
+| Bouton d'ouverture (`boutonRepondre`) | `button[aria-label*="Répondre"]`, `button[aria-label*="Reply"]`, `[role="button"][aria-label*="Répondre"]`, `[data-stats-id="reply-button"]`, `.scTailwindThreadPostReplybutton` |
+| Ancres de barre d'outils (`ancresBarreOutils`) | `.scTailwindEditorEditorroot`, `.scTailwindThreadQuestionQuestioncardactions`, `.scTailwindThreadPost_footerRoot` |
+| Titre du fil (`titreFil`) | `h1`, `[role="heading"][aria-level="1"]`, `.scTailwindThreadQuestionQuestioncardtitle` |
+| Auteur & profil (`liensProfilAuteur`, `nomAuteur`) | `a[href*="/community/user/"]`, `a[href*="/profile/"]`, `a[href*="/user/"]`, `[data-stats-id="user-name"]` |
+| Produit & détails (`produitForum`, `detailsQuestion`) | `a[href^="/s/community/forum/"]`, `.scTailwindThreadQuestionForumtitleroot`, `.scTailwindThreadQuestionQuestiondetailsdetails` |
+| Corps des messages (`corpsMessage`) | `[data-stats-id="post-content"]`, `.scTailwindThreadPostcontentroot`, `.scTailwindThreadMessageroot` |
+| Liste des fils F5 (`liensFilListe`, `lignesFilListe`) | `a[href*="/thread/"]`, `[role="listitem"]`, `.scTailwindThreadListThreadrowroot`, `article`, `li`, `tr` |
+
+**Méthode de mise à jour si l'interface de la Console évolue :**
+1. Lorsqu'un élément n'est plus reconnu, l'extension affiche l'avertissement discret *« Éditeur introuvable – mise à jour des sélecteurs nécessaire »*.
+2. Ouvrez l'inspecteur Chrome (`Clic droit > Inspecter`) sur l'élément concerné dans la Console et relevez en priorité son attribut `role`, `aria-label` ou `data-stats-id` (ou à défaut sa nouvelle classe).
+3. Ajoutez ce sélecteur en tête du tableau correspondant dans `extension/selecteurs.js`, lancez `npm test` pour vérifier la non-régression, puis rechargez l'extension dans `chrome://extensions/`.
 
 ---
 
@@ -139,6 +181,7 @@ Une mise à jour qui ajoute une portée OAuth (c'est le cas de la v1.14.0, avec 
 - **Confidence Scoring**: `HAUTE` (High), `MOYENNE` (Medium), or `FAIBLE` (Low), logged in the *Notes* column and flagged to the user.
 - **Variable Greetings & Closings**: Multiple opening and closing shells rotated dynamically to prevent repetitive template patterns. Closings are editable from the control panel for each supported language (French, English, German, Spanish, Italian).
 - **Configurable Signature**: The name appended to every generated message is set in the control panel and applies to all languages. Left empty, messages are not signed and end on their closing sentence.
+- **Optional Complementary Resource Site (Strictly Relevance-Gated)**: If you publish technical guides or tools on your own site, you can configure its domain in the Google Sheets control panel or directly in the Chrome extension popup. Gemini only cites a page from it when real-time `googleSearch` grounding finds a specific article or tool that directly helps solve the thread's issue — never the homepage, never a guessed URL, and never systematically.
 - **Anti-AI Boilerplate Filter**: Automatically removes conversational filler ("Here are the steps to follow", "In summary", "It is important to note that", "I hope this helps", decorative markdown headers).
 - **Official Account Recovery Protocol**: Any loss-of-access query finishes with `https://g.co/recover`, customized depending on whether the user has already attempted recovery. This trusted link bypasses network pruning and is never omitted.
 - **Verified Official Sources**: Cites official Google Help Center articles discovered via real-time search grounding. Links are only dropped when verified as 404 dead links (network errors or 5xx preserve the link).
@@ -179,21 +222,27 @@ Une mise à jour qui ajoute une portée OAuth (c'est le cas de la v1.14.0, avec 
    - ⚠️ This secret is **mandatory**: it protects your WebApp endpoint from unauthorized access and quota exhaustion.
    - Copy this secret into the Chrome extension popup.
 4. Under the **Signature** card, enter the name to append to your messages, then **Sauvegarder**. Leave it empty to send unsigned messages.
-5. Under the **Formules de clôture** card, replace the shipped sentences with your own, language by language.
+5. *(Optional)* Under the **Site de ressources complémentaire** card, enter your technical blog or resource domain (e.g. `https://example.com`), then click **Enregistrer**. Only specific, search-grounded pages that directly address the question can be cited alongside Help Center articles; bare homepages are always stripped.
+6. Under the **Formules de clôture** card, replace the shipped sentences with your own, language by language.
 
 #### 3. Chrome Extension Installation
 1. Open Chrome and navigate to `chrome://extensions/`.
 2. Enable **Developer mode**.
 3. Click **Load unpacked** and select the `extension/` directory.
-4. Click the extension icon, paste your Apps Script Web App URL **and the shared secret**.
+4. Click the extension icon, paste your Apps Script Web App URL **and the shared secret** (or open **Full Options** to configure direct **Gemini** — default `gemini-3.8-flash` — or **Claude** API keys, edit your system prompt, manage the 6 synced canned replies with `{prenom}`, `{produit}`, `{langue}` variables and JSON import/export, and test the connection directly from the browser service worker).
+
+#### AI Drafts – Limits & DOM Selector Maintenance
+- **Never posts automatically**: All public actions (*Publish*, *Send*, *Vote*, *Recommend*, *Mark as answer*) are structurally blocked by `PE_SELECTEURS.cliquerOuvertureEditeurSeulement` in `extension/selecteurs.js`. Existing text in the editor is never overwritten without explicit confirmation.
+- **Sequential list pre-generation (F5)**: On unanswered thread lists, **Prepare drafts** pre-generates drafts sequentially (with configurable pacing, 2 s default), skips Community Guides, Videos, Locked threads, and Expert-answered threads, marks ready rows with a **draft ready** pill, and offers **Insert prepared draft** on thread open with automatic 48-hour cache expiration.
+- **Updating DOM selectors**: All Community Console selectors live in `extension/selecteurs.js` (`editeurReponse`, `boutonRepondre`, `ancresBarreOutils`, `titreFil`, `liensProfilAuteur`, `produitForum`, `detailsQuestion`, `corpsMessage`, `liensFilListe`, `lignesFilListe`), prioritizing `role`, `aria-label`, `contenteditable`, and structural `href` attributes over compiled classes. Add new selectors at the top of the matching list and run `npm test`.
 
 ---
 
 ### 🧪 Tests
 
-Le backend Apps Script et l'extension sont couverts par 28 suites de tests automatisés sans dépendance externe (services Google simulés dans une VM Node.js, validant le cycle de vie `doPost` sans état, la surface exposée à `google.script.run`, le masquage PII, la résilience réseau, l'aller-retour du panneau de contrôle et les signatures configurables) :
+Le backend Apps Script et l'extension sont couverts par 34 suites de tests automatisés sans dépendance externe (services Google et API Chrome simulés dans une VM Node.js, validant la génération directe Gemini/Claude, le formatage HTML riche gras/liens et la signature paramétrable, la pré-génération séquentielle F5 et son cache 48 h, la barrière anti-publication, les 6 réponses types, le cycle de vie `doPost` sans état, la surface exposée à `google.script.run`, le masquage PII et la parité bilingue FR/EN) :
 
-The Apps Script backend and extension are covered by 28 automated test suites without external dependencies (mocked Google services in Node.js VM validating the stateless `doPost` lifecycle, the `google.script.run` surface, PII masking, network resilience, control panel roundtrip, and configurable signatures):
+The Apps Script backend and extension are covered by 34 automated test suites without external dependencies (mocked Google services and Chrome APIs in Node.js VM validating direct Gemini/Claude generation, rich HTML bold/clickable link formatting and configurable signatures, F5 sequential list pre-generation and 48h cache, the anti-publication barrier, the 6 canned replies, the stateless `doPost` lifecycle, the `google.script.run` surface, PII masking, and FR/EN bilingual parity):
 
 ```bash
 npm test

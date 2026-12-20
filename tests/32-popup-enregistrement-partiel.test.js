@@ -25,7 +25,7 @@ const ouvrirPopup = (stockageInitial = {}) => {
     addEventListener(evt, fn) { this._ecouteurs[evt] = fn; },
     scrollIntoView() { this._visible = true; }
   });
-  ['webappUrl', 'peDisplayName', 'saveBtn', 'toggleKeyBtn', 'toggleSecretBtn', 'status'].forEach((id) => element(id));
+  ['webappUrl', 'peDisplayName', 'referenceSite', 'saveBtn', 'toggleKeyBtn', 'toggleSecretBtn', 'status'].forEach((id) => element(id));
   ['geminiApiKey', 'sharedSecret'].forEach((id) => element(id, 'password'));
 
   let auChargement = null;
@@ -102,9 +102,25 @@ console.log('\nConfiguration complète');
 
 console.log('\nRéouverture : les valeurs enregistrées sont réaffichées');
 {
-  const p = ouvrirPopup({ webappUrl: URL_OK, peDisplayName: 'Fabrice_Fx' });
+  const p = ouvrirPopup({ webappUrl: URL_OK, peDisplayName: 'Fabrice_Fx', referenceSite: 'https://exemple.fr' });
   check('URL réaffichée', p.elements.webappUrl.value, (v) => v === URL_OK);
   check('nom réaffiché', p.elements.peDisplayName.value, (v) => v === 'Fabrice_Fx');
+  check('site de ressources réaffiché', p.elements.referenceSite.value, (v) => v === 'https://exemple.fr');
+}
+
+console.log('\nSite de ressources optionnel dans le popup : normalisation et non-blocage');
+{
+  const p = ouvrirPopup();
+  p.saisir({ webappUrl: URL_OK, sharedSecret: 's3cr3t', peDisplayName: 'Fabrice_Fx', referenceSite: 'exemple.fr/' });
+  p.sauvegarder();
+  check('domaine nu normalisé en https://', p.stockage.referenceSite, (v) => v === 'https://exemple.fr');
+
+  const p2 = ouvrirPopup({ referenceSite: 'https://exemple.fr' });
+  p2.saisir({ webappUrl: URL_OK, sharedSecret: 's3cr3t', peDisplayName: 'Fabrice_Fx', referenceSite: 'pas un domaine' });
+  p2.sauvegarder();
+  check('site invalide écarté sans bloquer le reste', p2.stockage.sharedSecret, (v) => v === 's3cr3t');
+  check('ancien site valide préservé', p2.stockage.referenceSite, (v) => v === 'https://exemple.fr');
+  check('avertissement explicite affiché', p2.elements.status.textContent, (t) => /Site de ressources non enregistré/.test(t));
 }
 
 console.log(fails ? `\n${fails} échec(s).` : '\nTous les tests passent.');

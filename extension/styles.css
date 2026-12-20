@@ -124,3 +124,303 @@
   background-color: #f29900;
   color: #202124;
 }
+
+/* Barre d'outils Material « Brouillon + Réponses types » (en ligne ou dans le dock) */
+.pe-barre-brouillon {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 6px 8px;
+  border-radius: 24px;
+  background-color: #ffffff;
+  border: 1px solid #dadce0;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.2), 0 4px 8px rgba(60, 64, 67, 0.1);
+  font-family: 'Google Sans', Roboto, Arial, sans-serif;
+}
+
+.pe-sombre .pe-barre-brouillon,
+.pe-barre-brouillon.pe-sombre {
+  background-color: #292a2d;
+  border-color: #5f6368;
+  color: #e8eaed;
+}
+
+.pe-btn-action {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 18px;
+  padding: 8px 16px;
+  font-family: 'Google Sans', Roboto, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.pe-btn-action[hidden] {
+  display: none !important;
+}
+
+.pe-btn-primaire {
+  background-color: #1a73e8;
+  color: #ffffff;
+}
+
+.pe-btn-primaire:hover:not(:disabled) {
+  background-color: #1557b0;
+}
+
+.pe-btn-tonal {
+  background-color: #e8f0fe;
+  color: #174ea6;
+}
+
+.pe-btn-tonal:hover:not(:disabled) {
+  background-color: #d2e3fc;
+}
+
+.pe-sombre .pe-btn-primaire {
+  background-color: #8ab4f8;
+  color: #202124;
+}
+
+.pe-sombre .pe-btn-tonal {
+  background-color: #3c4043;
+  color: #8ab4f8;
+}
+
+.pe-btn-action:disabled {
+  background-color: #f1f3f4;
+  color: #80868b;
+  cursor: default;
+}
+
+.pe-sombre .pe-btn-action:disabled {
+  background-color: #303134;
+  color: #80868b;
+}
+
+.pe-spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-left-color: currentColor;
+  border-radius: 50%;
+  animation: pe-rotation 0.8s linear infinite;
+}
+
+@keyframes pe-rotation {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Menu déroulant des réponses types */
+.pe-menu-modeles {
+  pointer-events: auto;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 9001;
+  width: 340px;
+  max-height: 380px;
+  overflow-y: auto;
+  background-color: #ffffff;
+  color: #202124;
+  border: 1px solid #dadce0;
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: 0 4px 16px rgba(60, 64, 67, 0.25);
+}
+
+.pe-barre-brouillon.pe-en-ligne .pe-menu-modeles {
+  left: 0;
+  right: auto;
+}
+
+.pe-sombre .pe-menu-modeles {
+  background-color: #292a2d;
+  color: #e8eaed;
+  border-color: #5f6368;
+}
+
+.pe-menu-modeles[hidden] {
+  display: none;
+}
+
+.pe-option-ia-ligne {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 8px;
+  margin: 0 0 6px 0;
+  border-style: solid;
+  border-color: #e8eaed;
+  border-width: 0 0 1px 0;
+  font-size: 12px;
+  color: #5f6368;
+}
+
+.pe-sombre .pe-option-ia-ligne {
+  border-color: #3c4043;
+  color: #9aa0a6;
+}
+
+.pe-item-modele {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background-color: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pe-item-modele:hover {
+  background-color: #f1f3f4;
+}
+
+.pe-sombre .pe-item-modele:hover {
+  background-color: #3c4043;
+}
+
+.pe-badge-raccourci {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background-color: #e8f0fe;
+  color: #174ea6;
+  flex-shrink: 0;
+}
+
+.pe-sombre .pe-badge-raccourci {
+  background-color: #3c4043;
+  color: #8ab4f8;
+}
+
+/* Bannière discrète d'erreur, d'avertissement ou de confirmation anti-écrasement */
+.pe-banniere-info {
+  pointer-events: auto;
+  max-width: 360px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: #ffffff;
+  color: #202124;
+  border: 1px solid #dadce0;
+  box-shadow: 0 2px 10px rgba(60, 64, 67, 0.22);
+  font-family: 'Google Sans', Roboto, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.pe-banniere-info.pe-banniere-erreur {
+  border-color: #d93025;
+  background-color: #fce8e6;
+  color: #a50e0e;
+}
+
+.pe-banniere-info.pe-banniere-alerte {
+  border-color: #f29900;
+  background-color: #fef7e0;
+  color: #5f370e;
+}
+
+.pe-sombre .pe-banniere-info {
+  background-color: #303134;
+  color: #e8eaed;
+  border-color: #5f6368;
+}
+
+.pe-banniere-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 10px 0 0 0;
+}
+
+/* F5 – Barre « Préparer les brouillons » sur la liste des fils et pastilles */
+.pe-barre-liste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background-color: #ffffff;
+  border: 1px solid #dadce0;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.14);
+  font-family: 'Google Sans', Roboto, Arial, sans-serif;
+}
+
+.pe-barre-liste.pe-sombre,
+.pe-sombre .pe-barre-liste {
+  background-color: #292a2d;
+  border-color: #5f6368;
+  color: #e8eaed;
+}
+
+.pe-statut-liste {
+  font-size: 12.5px;
+  color: #5f6368;
+  font-weight: 500;
+}
+
+.pe-barre-liste.pe-sombre .pe-statut-liste {
+  color: #9aa0a6;
+}
+
+.pe-statut-liste.pe-statut-erreur {
+  color: #c5221f;
+}
+
+.pe-pastille-pret {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 0 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background-color: #e6f4ea;
+  color: #137333;
+  font-family: 'Google Sans', Roboto, Arial, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 16px;
+  vertical-align: middle;
+}
+
+.pe-sombre .pe-pastille-pret {
+  background-color: #1e3a29;
+  color: #81c995;
+}
+
+.pe-btn-cache-pret {
+  background-color: #e6f4ea;
+  color: #137333;
+}
+
+.pe-btn-cache-pret:hover:not(:disabled) {
+  background-color: #ceead6;
+}
+
+.pe-sombre .pe-btn-cache-pret {
+  background-color: #1e3a29;
+  color: #81c995;
+}

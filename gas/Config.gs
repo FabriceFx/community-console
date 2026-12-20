@@ -12,7 +12,7 @@
 // L'extension la compare à la sienne : le projet Apps Script et l'extension se
 // déploient séparément, et un backend resté en arrière produit des comportements
 // incompréhensibles côté navigateur.
-const COMMUNITY_CONSOLE_VERSION = "1.15.1";
+const COMMUNITY_CONSOLE_VERSION = "1.18.1";
 
 const CONFIG = {
   VERSION: COMMUNITY_CONSOLE_VERSION,
@@ -57,10 +57,10 @@ function setGeminiApiKey_(key) {
 
 /**
  * Récupère le nom du modèle Gemini enregistré
- * @returns {string} Le nom du modèle ou 'gemini-3.7-flash' par défaut
+ * @returns {string} Le nom du modèle ou 'gemini-3.8-flash' par défaut
  */
 function getGeminiModelName_() {
-  return PropertiesService.getUserProperties().getProperty('GEMINI_MODEL') || 'gemini-3.7-flash';
+  return PropertiesService.getUserProperties().getProperty('GEMINI_MODEL') || 'gemini-3.8-flash';
 }
 
 /**
@@ -185,6 +185,112 @@ function setSignature_(signature) {
   }
 
   props.setProperty('PE_SIGNATURE', clean);
+}
+
+/**
+ * Normalise et valide le domaine ou l'URL d'un site de ressources complémentaire.
+ *
+ * Comme la signature, ce réglage appartient à chaque Product Expert et ne doit jamais
+ * être codé en dur dans un projet sous licence MIT. Une chaîne vide désactive le réglage.
+ *
+ * @param {string} valeur Le domaine ou l'URL saisis (ex. « faucheux.bzh » ou « https://faucheux.bzh/ »)
+ * @returns {string} L'URL canonique en https sans barre oblique finale, ou une chaîne vide
+ * @throws {Error} Si la valeur saisie n'est pas un domaine ou une URL http(s) valide
+ */
+function normaliserSiteReference_(valeur) {
+  const brut = String(valeur === null || valeur === undefined ? '' : valeur).trim();
+  if (!brut) return '';
+
+  if (/[\s"'<>\\?#@]/.test(brut)) {
+    throw new Error("Site de ressources invalide : saisissez un nom de domaine ou une adresse https:// valide (ex. https://exemple.fr).");
+  }
+
+  if (/^[a-z][a-z0-9+.-]*:/i.test(brut) && !/^https?:\/\//i.test(brut)) {
+    throw new Error("Site de ressources invalide : seules les adresses http:// ou https:// sont acceptées.");
+  }
+
+  const avecProtocole = /^https?:\/\//i.test(brut) ? brut : ('https://' + brut);
+  const correspondance = avecProtocole.match(/^(https?):\/\/((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(\/[a-z0-9._~:/!$&'()*+,;=-]*)?$/i);
+  if (!correspondance) {
+    throw new Error("Site de ressources invalide : saisissez un nom de domaine ou une adresse https:// valide (ex. https://exemple.fr).");
+  }
+
+  const hote = correspondance[2].toLowerCase();
+  const hoteNu = hote.replace(/^www\./, '');
+  if (hoteNu === 'support.google.com' || hoteNu === 'g.co') {
+    throw new Error("Le Centre d'aide Google (support.google.com) est déjà consulté par défaut : indiquez uniquement votre propre site, ou laissez le champ vide.");
+  }
+
+  const chemin = (correspondance[3] || '').replace(/\/+$/, '');
+  return 'https://' + hote + chemin;
+}
+
+/**
+ * Récupère le site de ressources complémentaire configuré par le Product Expert.
+ *
+ * Stocké dans les propriétés du SCRIPT pour être lu par doPost lors des requêtes
+ * de l'extension Chrome. Vide par défaut : aucun site tiers n'est privilégié tant
+ * que le Product Expert n'a pas configuré le sien.
+ *
+ * @returns {string} L'URL canonique du site (ex. « https://faucheux.bzh »), ou une chaîne vide
+ */
+function getSiteReference_() {
+  return String(PropertiesService.getScriptProperties().getProperty('PE_REFERENCE_SITE') || '').trim();
+}
+
+/**
+ * Enregistre ou supprime le site de ressources complémentaire du Product Expert.
+ * @param {string} site Le domaine ou l'URL du site ; vide pour désactiver
+ * @returns {string} La valeur normalisée enregistrée
+ */
+function setSiteReference_(site) {
+  const props = PropertiesService.getScriptProperties();
+  const normalise = normaliserSiteReference_(site);
+
+  if (!normalise) {
+    props.deleteProperty('PE_REFERENCE_SITE');
+    return '';
+  }
+
+  props.setProperty('PE_REFERENCE_SITE', normalise);
+  return normalise;
+}
+
+/**
+ * Extrait la cible utilisable avec l'opérateur « site: » de Google Search
+ * (domaine sans protocole ni « www. », suivi de son éventuel chemin de section).
+ *
+ * @param {string} [site] L'URL du site de référence (par défaut celle enregistrée)
+ * @returns {string} La cible de recherche (ex. « faucheux.bzh » ou « exemple.fr/blog »), ou « »
+ */
+function cibleRechercheSiteReference_(site) {
+  const source = (site !== undefined) ? String(site || '').trim() : getSiteReference_();
+  if (!source) return '';
+  return source
+    .replace(/^https?:\/\/(?:www\.)?/i, '')
+    .replace(/\/+$/, '');
+}
+
+/**
+ * Détermine le site de ressources applicable à la requête en cours.
+ *
+ * Un site transmis dynamiquement par l'extension Chrome prime sur le réglage du
+ * panneau Google Sheets sans jamais être persisté côté serveur. Si la valeur
+ * transmise est absente ou malformée, on replie proprement sur le réglage serveur.
+ *
+ * @param {string} [siteTransmis] Valeur optionnelle reçue dans la requête doPost
+ * @returns {string} L'URL canonique du site actif, ou une chaîne vide
+ */
+function resoudreSiteReferenceActif_(siteTransmis) {
+  const candidat = String(siteTransmis === null || siteTransmis === undefined ? '' : siteTransmis).trim();
+  if (candidat) {
+    try {
+      return normaliserSiteReference_(candidat);
+    } catch (e) {
+      console.warn("Site de ressources transmis ignoré : " + e.message);
+    }
+  }
+  return getSiteReference_();
 }
 
 /**

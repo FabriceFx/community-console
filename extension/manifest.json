@@ -1,21 +1,26 @@
 {
   "manifest_version": 3,
-  "name": "Suivi PE - Community Console",
-  "version": "1.15.1",
-  "description": "Rédige avec Gemini une proposition de réponse aux fils de la Community Console, placée dans le champ de réponse sans être publiée.",
+  "default_locale": "fr",
+  "name": "__MSG_extName__",
+  "version": "1.18.2",
+  "description": "__MSG_extDescription__",
   "permissions": [
-    "activeTab",
     "storage"
   ],
   "host_permissions": [
     "https://support.google.com/s/community/*",
-    "https://support.google.com/*/thread/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.anthropic.com/*",
     "https://script.google.com/*",
     "https://script.googleusercontent.com/*"
   ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Configuration Tracker PE"
+    "default_title": "__MSG_extName__"
   },
   "background": {
     "service_worker": "background.js"
@@ -23,11 +28,10 @@
   "content_scripts": [
     {
       "matches": [
-        "https://support.google.com/s/community/*",
-        "https://support.google.com/*/thread/*"
+        "https://support.google.com/s/community/*"
       ],
       "css": ["styles.css"],
-      "js": ["content.js"]
+      "js": ["i18n.js", "selecteurs.js", "modeles.js", "content.js"]
     }
   ]
 }

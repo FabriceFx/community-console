@@ -126,10 +126,28 @@
   </div>
 
   <div class="form-group">
+    <label for="peSignature">Votre prénom / signature en fin de message</label>
+    <input type="text" id="peSignature" placeholder="ex. Fabrice">
+  </div>
+
+  <div class="form-group">
+    <label for="closingFormulaFr">Formule de politesse</label>
+    <input type="text" id="closingFormulaFr" placeholder="ex. Bien cordialement,">
+  </div>
+
+  <div class="form-group">
     <label for="peDisplayName">Votre nom d'affichage sur le forum</label>
     <input type="text" id="peDisplayName" placeholder="ex. Fabrice_Fx">
     <div class="hint">
       Sert à repérer vos propres messages dans un fil pour traiter les relances. Recopiez-le exactement tel qu'il apparaît sous vos réponses.
+    </div>
+  </div>
+
+  <div class="form-group">
+    <label for="referenceSite">Site de ressources complémentaire (optionnel)</label>
+    <input type="text" id="referenceSite" placeholder="ex. https://exemple.fr">
+    <div class="hint">
+      Cité uniquement lorsqu'un article ou outil précis de ce site répond directement à la question posée.
     </div>
   </div>
 
@@ -145,6 +163,7 @@
   </div>
 
   <button class="save-btn" id="saveBtn">Sauvegarder la configuration</button>
+  <button type="button" class="save-btn" id="openOptionsBtn" style="margin-top:8px;background:#e8f0fe;color:#174ea6;">⚙️ Ouvrir toutes les options (modèles, prompt, test)</button>
   <div id="status"></div>
 
   <script src="popup.js"></script>

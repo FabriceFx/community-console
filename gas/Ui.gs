@@ -117,6 +117,9 @@ function saveSettings(settings) {
   if (settings.signature !== undefined) {
     setSignature_(settings.signature);
   }
+  if (settings.referenceSite !== undefined) {
+    setSiteReference_(settings.referenceSite);
+  }
 
   languesGerees_().forEach(function (lang) {
     const champ = champCloture_(lang);
@@ -152,6 +155,7 @@ function getSettings() {
     modelName: getGeminiModelName_(),
     sharedSecret: getSharedSecret_(),
     signature: getSignature_(),
+    referenceSite: getSiteReference_(),
     closings: closings
   };
 }

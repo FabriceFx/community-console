@@ -47,6 +47,7 @@ function panneau(srv) {
   });
 
   ['apiKey', 'modelName', 'sharedSecret', 'signature', 'signatureStatus', 'secretStatus',
+   'referenceSite', 'referenceSiteStatus', 'saveReferenceSiteBtn', 'saveClosingsBtn',
    'closingsFields', 'saveBtn', 'loader', 'btnText', 'status', 'genBtn',
    'toggleKeyBtn', 'toggleSecretBtn'].forEach(champ);
 
@@ -86,6 +87,8 @@ let vue = panneau(srv);
 
 check('un champ de signature existe',         !!vue.registre.signature, v => v === true);
 check('signature vide au départ',             vue.registre.signature.value, v => v === '');
+check('un champ de site de ressources existe', !!vue.registre.referenceSite, v => v === true);
+check('site de ressources vide au départ',    vue.registre.referenceSite.value, v => v === '');
 check('l\'absence de signature est signalée',  vue.registre.signatureStatus.textContent, t => /signature/i.test(t));
 check('l\'absence de secret est signalée',     vue.registre.secretStatus.textContent, t => /secret/i.test(t));
 
@@ -103,6 +106,7 @@ vue.registre.apiKey.value = 'AIzaSyTEST';
 vue.registre.modelName.value = 'gemini-3.7-flash';
 vue.registre.sharedSecret.value = 'secret-de-test';
 vue.registre.signature.value = 'Camille';
+vue.registre.referenceSite.value = 'exemple-tutos.fr/';
 vue.registre.closings_fr.value = 'Dites-moi si ça avance.';
 vue.registre.closings_de.value = 'Melden Sie sich gerne wieder.';
 vue.registre.closings_es.value = 'Cuénteme cómo va.';
@@ -111,6 +115,7 @@ vue.enregistrer();
 
 // Ce que le serveur a réellement retenu
 check('signature persistée',   srv.getSignature_(), v => v === 'Camille');
+check('site de ressources normalisé et persisté', srv.getSiteReference_(), v => v === 'https://exemple-tutos.fr');
 check('secret persisté',       srv.getSharedSecret_(), v => v === 'secret-de-test');
 check('clôtures FR persistées', srv.getCustomClosings_('fr'), l => l.indexOf('Dites-moi si ça avance.') !== -1);
 check('clôtures DE persistées', srv.getCustomClosings_('de'), l => l.indexOf('Melden Sie sich gerne wieder.') !== -1);
@@ -120,6 +125,7 @@ check('clôtures IT persistées', srv.getCustomClosings_('it'), l => l.indexOf('
 // Le panneau rouvert doit afficher ce qui a été enregistré
 const rouvert = panneau(srv);
 check('signature relue à la réouverture',  rouvert.registre.signature.value, v => v === 'Camille');
+check('site de ressources relu normalisé', rouvert.registre.referenceSite.value, v => v === 'https://exemple-tutos.fr');
 check('clôture DE relue',                  rouvert.registre.closings_de.value, v => v === 'Melden Sie sich gerne wieder.');
 check('plus d\'avertissement de signature', rouvert.registre.signatureStatus.textContent, t => t === '');
 check('plus d\'avertissement de secret',    rouvert.registre.secretStatus.textContent, t => t === '');

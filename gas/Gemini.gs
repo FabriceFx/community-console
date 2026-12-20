@@ -127,13 +127,20 @@ function resolveRedirectUrl_(url) {
 
     for (const key in headers) {
       if (key.toLowerCase() === 'location') {
-        location = headers[key];
+        location = Array.isArray(headers[key]) ? headers[key][0] : headers[key];
         break;
       }
     }
 
     if (location && typeof location === 'string' && location.startsWith('http')) {
       return location;
+    }
+
+    // Repli si la redirection Vertex passe par un rafraîchissement HTML plutôt qu'un en-tête 302
+    const html = (typeof response.getContentText === 'function') ? String(response.getContentText() || '') : '';
+    const metaMatch = html.match(/http-equiv=["']?refresh["']?[^>]*content=["'][^"']*url=([^"'>\s]+)/i);
+    if (metaMatch && /^https?:\/\//i.test(metaMatch[1])) {
+      return metaMatch[1];
     }
   } catch (e) {
     console.warn("Impossible de résoudre la redirection Vertex (" + url + ") : " + redactSecrets_(e));
@@ -143,20 +150,54 @@ function resolveRedirectUrl_(url) {
 }
 
 /**
+ * Extrait et résout une seule fois par candidat les entrées groundingChunks de Gemini.
+ *
+ * @param {Object} candidate Le candidat retourné par l'API Gemini
+ * @returns {Array<{index: number, uriBrute: string, url: string, titre: string}>}
+ */
+function extraireChunksGroundingResolus_(candidate) {
+  if (!candidate || !candidate.groundingMetadata || !Array.isArray(candidate.groundingMetadata.groundingChunks)) {
+    return [];
+  }
+
+  if (Array.isArray(candidate.__chunksResolus)) {
+    return candidate.__chunksResolus;
+  }
+
+  const cacheLocal = {};
+  const resolus = [];
+
+  candidate.groundingMetadata.groundingChunks.forEach((chunk, index) => {
+    if (chunk && chunk.web && chunk.web.uri) {
+      const brute = chunk.web.uri;
+      if (cacheLocal[brute] === undefined) {
+        cacheLocal[brute] = resolveRedirectUrl_(brute);
+      }
+      resolus.push({
+        index: index,
+        uriBrute: brute,
+        url: cacheLocal[brute],
+        titre: String(chunk.web.title || '').trim()
+      });
+    }
+  });
+
+  try {
+    Object.defineProperty(candidate, '__chunksResolus', { value: resolus, enumerable: false });
+  } catch (e) {
+    // Objet gelé : on renvoie simplement la liste calculée
+  }
+
+  return resolus;
+}
+
+/**
  * Extrait et résout les URL sources retournées par le grounding googleSearch.
  * @param {Object} candidate Le candidat retourné par l'API Gemini
  * @returns {Array<string>} Les URL sources résolues
  */
 function extraireUrlsGrounding_(candidate) {
-  const urls = [];
-  if (candidate && candidate.groundingMetadata && candidate.groundingMetadata.groundingChunks) {
-    candidate.groundingMetadata.groundingChunks.forEach((chunk) => {
-      if (chunk.web && chunk.web.uri) {
-        urls.push(resolveRedirectUrl_(chunk.web.uri));
-      }
-    });
-  }
-  return urls;
+  return extraireChunksGroundingResolus_(candidate).map((c) => c.url);
 }
 
 // Verbes d'action décrivant une navigation dans une interface, dans les cinq langues gérées.
@@ -187,6 +228,496 @@ function contientCheminInterface_(body) {
 }
 
 /**
+ * Décompose une URL HTTP(S) sans dépendre du constructeur global URL
+ * (absent de l'environnement Apps Script V8 standard).
+ *
+ * @param {string} url L'URL à analyser
+ * @returns {{protocole: string, hote: string, hoteNu: string, chemin: string, requete: string}|null}
+ */
+function decomposerUrl_(url) {
+  const propre = String(url || '').trim().replace(/[.,;:!?)\]]+$/, '');
+  const m = propre.match(/^(https?):\/\/([^\/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/i);
+  if (!m) return null;
+
+  const hote = m[2].toLowerCase().replace(/:\d+$/, '');
+  return {
+    protocole: m[1].toLowerCase(),
+    hote: hote,
+    hoteNu: hote.replace(/^www\./, ''),
+    chemin: (m[3] || '').replace(/\/+$/, ''),
+    requete: m[4] || ''
+  };
+}
+
+/**
+ * Produit une clé canonique permettant de comparer deux URL au protocole,
+ * au préfixe « www. » et à la barre oblique finale près.
+ *
+ * @param {string} url L'URL à normaliser
+ * @returns {string} La clé de comparaison
+ */
+function clefComparaisonUrl_(url) {
+  const d = decomposerUrl_(url);
+  if (!d) return String(url || '').trim().toLowerCase();
+  return d.hoteNu + d.chemin + d.requete;
+}
+
+/**
+ * Indique si une URL appartient au site de ressources complémentaire configuré par le PE.
+ *
+ * @param {string} url L'URL à tester
+ * @param {string} [siteActif] Site actif pour la requête en cours (repli sur getSiteReference_)
+ * @returns {boolean} true si l'URL pointe vers le domaine (ou un sous-domaine) configuré
+ */
+function estUrlDuSiteReference_(url, siteActif) {
+  const site = (siteActif !== undefined)
+    ? String(siteActif || '').trim()
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
+  if (!site) return false;
+
+  const ref = decomposerUrl_(site);
+  const cible = decomposerUrl_(url);
+  if (!ref || !cible) return false;
+
+  return cible.hoteNu === ref.hoteNu || cible.hoteNu.endsWith('.' + ref.hoteNu);
+}
+
+/**
+ * Indique si une URL du site de ressources pointe uniquement vers sa page d'accueil
+ * ou l'index général de la section configurée, ou hors de la section autorisée.
+ *
+ * @param {string} url L'URL à tester
+ * @param {string} [siteActif] Site actif pour la requête en cours
+ * @returns {boolean} true si l'URL est une racine générique ou hors périmètre à écarter
+ */
+function estRacineDuSiteReference_(url, siteActif) {
+  const site = (siteActif !== undefined)
+    ? String(siteActif || '').trim()
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
+  if (!site) return false;
+
+  const ref = decomposerUrl_(site);
+  const cible = decomposerUrl_(url);
+  if (!ref || !cible) return false;
+
+  // Un sous-domaine dédié (ex. outil.exemple.fr quand exemple.fr est configuré sans chemin)
+  // désigne une application ou ressource distincte de la page d'accueil principale.
+  if (cible.hoteNu !== ref.hoteNu && cible.hoteNu.endsWith('.' + ref.hoteNu)) {
+    return ref.chemin !== '';
+  }
+
+  if (cible.chemin === '' && !cible.requete) return true;
+
+  if (ref.chemin !== '') {
+    const cheminRef = ref.chemin.toLowerCase();
+    const cheminCible = cible.chemin.toLowerCase();
+    if (cheminCible === cheminRef && !cible.requete) return true;
+    if (!cheminCible.startsWith(cheminRef + '/')) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Indique si une URL correspond exactement à l'adresse racine du site configuré
+ * (ex. « https://faucheux.bzh »), employée comme marqueur de domaine par le modèle
+ * lorsque googleSearch lui masque le chemin complet de l'article trouvé.
+ *
+ * @param {string} url L'URL écrite dans le texte
+ * @param {string} [siteActif] Site actif pour la requête en cours
+ * @returns {boolean} true si l'URL est l'adresse de base du site configuré
+ */
+function estEmplacementRacineSiteReference_(url, siteActif) {
+  const site = (siteActif !== undefined)
+    ? String(siteActif || '').trim()
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
+  if (!site) return false;
+
+  const ref = decomposerUrl_(site);
+  const cible = decomposerUrl_(url);
+  if (!ref || !cible || cible.hoteNu !== ref.hoteNu || cible.requete) return false;
+
+  const cheminCible = cible.chemin.toLowerCase();
+  const cheminRef = ref.chemin.toLowerCase();
+  return cheminCible === '' || (cheminRef !== '' && cheminCible === cheminRef);
+}
+
+/**
+ * Extrait de groundingChunks les pages spécifiques (hors accueil) appartenant au site
+ * de ressources configuré, enrichies de leur poids d'attribution dans groundingSupports.
+ *
+ * En production, l'outil googleSearch de Gemini ne montre souvent au décodeur que
+ * « title: "faucheux.bzh" » + l'extrait du texte, tout en plaçant la vraie URL profonde
+ * dans groundingChunks[i].web.uri. Cette fonction permet au serveur de retrouver l'URL
+ * exacte de l'article réellement lu par le modèle.
+ *
+ * @param {Object} candidate Le candidat retourné par l'API Gemini
+ * @param {string} [siteActif] Site actif pour la requête en cours
+ * @returns {Array<{url: string, titreChunk: string, poidsSupport: number, supportExclusif: boolean}>}
+ */
+function extraireArticlesSiteReferenceGrounding_(candidate, siteActif) {
+  const site = (siteActif !== undefined)
+    ? String(siteActif || '').trim()
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
+  if (!site) return [];
+
+  const chunks = extraireChunksGroundingResolus_(candidate);
+  if (!chunks.length) return [];
+
+  const indicesOfficiels = {};
+  chunks.forEach((c) => {
+    const d = decomposerUrl_(c.url);
+    if (d && (d.hoteNu === 'support.google.com' || d.hoteNu.endsWith('.google.com'))) {
+      indicesOfficiels[c.index] = true;
+    }
+  });
+
+  const poidsParIndex = {};
+  const exclusifParIndex = {};
+  const supports = (candidate && candidate.groundingMetadata && Array.isArray(candidate.groundingMetadata.groundingSupports))
+    ? candidate.groundingMetadata.groundingSupports
+    : [];
+
+  supports.forEach((sup) => {
+    const indices = Array.isArray(sup && sup.groundingChunkIndices) ? sup.groundingChunkIndices : [];
+    if (!indices.length) return;
+    const coCiteGoogle = indices.some((idx) => !!indicesOfficiels[idx]);
+    indices.forEach((idx) => {
+      poidsParIndex[idx] = (poidsParIndex[idx] || 0) + 1;
+      if (!coCiteGoogle) {
+        exclusifParIndex[idx] = true;
+      }
+    });
+  });
+
+  const parClef = {};
+  const resultat = [];
+
+  chunks.forEach((c) => {
+    if (!estUrlDuSiteReference_(c.url, site) || estRacineDuSiteReference_(c.url, site)) {
+      return;
+    }
+    const clef = clefComparaisonUrl_(c.url);
+    const poids = poidsParIndex[c.index] || 0;
+    const exclusif = !!exclusifParIndex[c.index];
+
+    if (parClef[clef]) {
+      parClef[clef].poidsSupport += poids;
+      parClef[clef].supportExclusif = parClef[clef].supportExclusif || exclusif;
+      if (!parClef[clef].titreChunk && c.titre) parClef[clef].titreChunk = c.titre;
+      return;
+    }
+
+    const entree = {
+      url: c.url,
+      titreChunk: c.titre,
+      poidsSupport: poids,
+      supportExclusif: exclusif
+    };
+    parClef[clef] = entree;
+    resultat.push(entree);
+  });
+
+  return resultat;
+}
+
+/**
+ * Découpe une chaîne (intitulé ou chemin d'URL) en mots-clés significatifs normalisés,
+ * sans accents ni mots génériques (« site », « blog », « guide », nom du domaine...).
+ *
+ * @param {string} texte Le texte à analyser
+ * @param {string} [hoteExclu] Le nom d'hôte du site à ignorer dans les jetons
+ * @returns {Array<string>} Les jetons significatifs
+ */
+function extraireJetonsPertinence_(texte, hoteExclu) {
+  const partiesHote = String(hoteExclu || '').toLowerCase().split(/[.-]+/).filter(Boolean);
+  const motsVides = [
+    'http', 'https', 'html', 'htm', 'www', 'site', 'blog', 'page', 'accueil', 'index',
+    'article', 'articles', 'guide', 'guides', 'tuto', 'tutoriel', 'ressource', 'ressources',
+    'voir', 'plus', 'pour', 'dans', 'avec', 'sans', 'comment', 'votre', 'cette'
+  ].concat(partiesHote);
+
+  const sansAccents = String(texte || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  return sansAccents
+    .split(/[^a-z0-9]+/)
+    .filter((mot) => mot.length >= 3 && motsVides.indexOf(mot) === -1);
+}
+
+/**
+ * Associe une URL du site de référence écrite par Gemini à l'URL exacte remontée
+ * par googleSearch dans groundingChunks.
+ *
+ * Deux situations légitimes sont couvertes :
+ * 1. Gemini a écrit l'URL complète exacte d'un article présent dans groundingChunks ;
+ * 2. googleSearch a masqué le chemin complet derrière le seul domaine (ex. « https://faucheux.bzh »)
+ *    et Gemini a écrit « Titre précis de l'article : https://faucheux.bzh ». Le serveur
+ *    substitue alors l'URL profonde exacte trouvée par googleSearch — à condition qu'elle
+ *    soit corroborée par groundingSupports ou par les mots-clés de l'intitulé (évite de
+ *    transformer un « Mon site : https://faucheux.bzh » générique en lien aléatoire).
+ *
+ * @param {string} urlResolue L'URL résolue présente dans le texte
+ * @param {string} urlOriginale L'URL brute avant résolution
+ * @param {string} contexteLigne Le texte ou intitulé accompagnant l'URL sur sa ligne
+ * @param {Array<{url: string, titreChunk: string, poidsSupport: number, supportExclusif: boolean}>} articlesSiteRef
+ * @param {Function} isKeepable Prédicat vérifiant que l'URL ne renvoie pas 404
+ * @param {string} siteActif Le site de ressources actif
+ * @returns {string|null} L'URL exacte vérifiée à conserver, ou null pour supprimer le lien
+ */
+function choisirArticleSiteReference_(urlResolue, urlOriginale, contexteLigne, articlesSiteRef, isKeepable, siteActif) {
+  if (!Array.isArray(articlesSiteRef) || articlesSiteRef.length === 0) return null;
+
+  const clefResolue = clefComparaisonUrl_(urlResolue);
+  const clefOriginale = clefComparaisonUrl_(urlOriginale);
+
+  // 1. Correspondance directe avec une page précise remontée par googleSearch
+  for (let i = 0; i < articlesSiteRef.length; i++) {
+    const clefSource = clefComparaisonUrl_(articlesSiteRef[i].url);
+    if (clefSource === clefResolue || clefSource === clefOriginale) {
+      return isKeepable(urlResolue) ? urlResolue.replace(/\/+$/, '') : null;
+    }
+  }
+
+  // 2. Si l'URL écrite n'est PAS l'emplacement racine servant de marqueur de domaine
+  //    (c'est donc un chemin inventé ou hors de la sous-section configurée), on la rejette.
+  if (!estEmplacementRacineSiteReference_(urlResolue, siteActif)) {
+    return null;
+  }
+
+  // 3. Résolution du marqueur de domaine vers la vraie sous-page issue de googleSearch
+  const ref = decomposerUrl_(siteActif);
+  const jetonsLigne = extraireJetonsPertinence_(contexteLigne, ref ? ref.hoteNu : '');
+
+  let meilleur = null;
+  let meilleurScore = -1;
+
+  for (const article of articlesSiteRef) {
+    const jetonsArticle = extraireJetonsPertinence_(article.url + ' ' + article.titreChunk, ref ? ref.hoteNu : '');
+    let communs = 0;
+    jetonsLigne.forEach((mot) => {
+      if (jetonsArticle.some((ja) => ja === mot || (mot.length >= 4 && (ja.includes(mot) || mot.includes(ja))))) {
+        communs++;
+      }
+    });
+
+    // Garde-fou anti-autopromotion : si l'intitulé n'a aucun mot-clé technique en commun
+    // avec l'article trouvé (« Mon site », « Blog ») ET que Gemini ne s'est pas appuyé
+    // sur cet article dans groundingSupports, on refuse la substitution.
+    if (communs === 0 && article.poidsSupport === 0) {
+      continue;
+    }
+
+    const score = (communs * 4) + (article.poidsSupport * 2) + (article.supportExclusif ? 3 : 0);
+    if (score > meilleurScore && isKeepable(article.url)) {
+      meilleurScore = score;
+      meilleur = article;
+    }
+  }
+
+  return meilleur ? meilleur.url.replace(/\/+$/, '') : null;
+}
+
+/**
+ * Vérifie qu'une URL a réellement été remontée par googleSearch dans groundingChunks.
+ *
+ * @param {string} urlResolue L'URL après résolution éventuelle de redirection
+ * @param {string} urlOriginale L'URL brute présente dans le texte
+ * @param {Array<string>} urlsVerifiees Les URL extraites de groundingChunks
+ * @returns {boolean} true si l'URL provient effectivement de googleSearch
+ */
+function estUrlVerifieeParGrounding_(urlResolue, urlOriginale, urlsVerifiees) {
+  if (!Array.isArray(urlsVerifiees) || urlsVerifiees.length === 0) return false;
+  const clefResolue = clefComparaisonUrl_(urlResolue);
+  const clefOriginale = clefComparaisonUrl_(urlOriginale);
+
+  return urlsVerifiees.some((u) => {
+    const clefSource = clefComparaisonUrl_(u);
+    return clefSource === clefResolue || clefSource === clefOriginale;
+  });
+}
+
+/**
+ * Intitulés de repli par langue lorsqu'une page complémentaire utilisée par Gemini
+ * ne fournit pas de balise <title> exploitable.
+ */
+const INTITULES_RESSOURCE_COMPLEMENTAIRE = {
+  fr: "Guide complémentaire",
+  en: "Additional guide",
+  de: "Weiterführender Leitfaden",
+  es: "Guía complementaria",
+  it: "Guida complementare"
+};
+
+/**
+ * Décode les entités HTML usuelles d'une balise <title> pour un affichage propre en texte brut.
+ * @param {string} titre Le titre brut extrait du HTML
+ * @returns {string} Le titre décodé sur une seule ligne
+ */
+function nettoyerTitreHtml_(titre) {
+  return String(titre || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&rsquo;/gi, '’')
+    .replace(/&lsquo;/gi, '‘')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Vérifie en une requête HTTP qu'un article complémentaire n'est pas en erreur 404
+ * et en extrait si possible le titre <title> réel.
+ *
+ * @param {string} url L'URL de l'article
+ * @param {string} titreChunk Le titre éventuel fourni par groundingChunks
+ * @param {string} lang Le code de langue de la réponse
+ * @param {string} siteActif Le site de ressources configuré
+ * @returns {{conservable: boolean, titre: string}}
+ */
+function verifierEtExtraireTitreArticle_(url, titreChunk, lang, siteActif) {
+  const repli = INTITULES_RESSOURCE_COMPLEMENTAIRE[lang] || INTITULES_RESSOURCE_COMPLEMENTAIRE.fr;
+  const ref = decomposerUrl_(siteActif);
+  const hoteNu = ref ? ref.hoteNu : '';
+
+  let titre = (titreChunk && titreChunk.toLowerCase().replace(/^www\./, '') !== hoteNu)
+    ? titreChunk
+    : '';
+
+  try {
+    const response = UrlFetchApp.fetch(url, {
+      method: 'get',
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      }
+    });
+
+    const code = response.getResponseCode();
+    if (code >= 400 && code < 500) {
+      return { conservable: false, titre: '' };
+    }
+
+    if (code >= 200 && code < 400 && typeof response.getContentText === 'function') {
+      const html = String(response.getContentText() || '').slice(0, 15000);
+      const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      if (m && m[1]) {
+        const extrait = nettoyerTitreHtml_(m[1]);
+        // Retire le suffixe de marque (« Titre de l'article | Mon Site ») s'il reste un vrai titre devant
+        const court = extrait.split(/\s+[|—–-]\s+/)[0].trim();
+        const retenu = court.length >= 10 ? court : extrait;
+        if (retenu && retenu.toLowerCase().replace(/^www\./, '') !== hoteNu) {
+          titre = retenu;
+        }
+      }
+    }
+  } catch (e) {
+    // Incident réseau passager : comme checkUrlStatus_, on ne traite pas l'article comme mort
+  }
+
+  return { conservable: true, titre: titre || repli };
+}
+
+/**
+ * Ajoute en fin de réponse l'article du site de ressources configuré lorsque les
+ * métadonnées groundingSupports prouvent que Gemini s'est directement appuyé sur lui
+ * pour formuler sa réponse, mais a omis d'écrire la ligne de lien (cas fréquent quand
+ * l'outil googleSearch ne montre pas l'URL complète au décodeur).
+ *
+ * Jamais déclenché sur une CLARIFICATION, un HORS_SUJET ou un remerciement RESOLU,
+ * ni si le message cite déjà le site ou atteint déjà le plafond de deux sources.
+ *
+ * @param {string} body Le corps nettoyé de la réponse
+ * @param {Object} candidate Le candidat retourné par l'API Gemini
+ * @param {string} statutOuSuite Le statut (REPONSE...) ou type de relance (NOUVEAU, ECHEC, INCOMPRIS...)
+ * @param {string} lang Le code de langue
+ * @param {string} [siteActif] Le site de ressources actif
+ * @returns {string} Le corps éventuellement complété de la ligne de source exacte
+ */
+function completerSourceSiteReference_(body, candidate, statutOuSuite, lang, siteActif) {
+  const site = (siteActif !== undefined)
+    ? String(siteActif || '').trim()
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
+  if (!body || !site) return body;
+
+  const mode = String(statutOuSuite || '').toUpperCase();
+  if (['REPONSE', 'NOUVEAU', 'ECHEC', 'INCOMPRIS'].indexOf(mode) === -1) {
+    return body;
+  }
+
+  const urlsExistantes = body.match(/https?:\/\/[^\s\)\],]+/g) || [];
+  if (urlsExistantes.some((u) => estUrlDuSiteReference_(u, site))) {
+    return body;
+  }
+
+  const nbSourcesHorsRecuperation = urlsExistantes.filter((u) => !isTrustedUrl_(u)).length;
+  if (nbSourcesHorsRecuperation >= 2) {
+    return body;
+  }
+
+  // On n'ajoute automatiquement une source que si groundingSupports atteste un apport
+  // propre de cet article (segment appuyé sans co-citation Google, ou cité à plusieurs reprises).
+  const candidats = extraireArticlesSiteReferenceGrounding_(candidate, site)
+    .filter((a) => a.supportExclusif || a.poidsSupport >= 2)
+    .sort((a, b) => ((b.supportExclusif ? 10 : 0) + b.poidsSupport) - ((a.supportExclusif ? 10 : 0) + a.poidsSupport));
+
+  for (let i = 0; i < candidats.length; i++) {
+    const verif = verifierEtExtraireTitreArticle_(candidats[i].url, candidats[i].titreChunk, lang, site);
+    if (verif.conservable) {
+      return body.trim() + '\n\n' + verif.titre + ' : ' + candidats[i].url;
+    }
+  }
+
+  return body;
+}
+
+/**
+ * Construit le paragraphe de consigne encadrant l'usage éventuel du site de ressources
+ * configuré par le Product Expert. Vide si aucun site n'est configuré.
+ *
+ * @param {boolean} [estRelance] true pour la version condensée destinée aux relances
+ * @param {string} [siteActif] Site actif pour la requête en cours
+ * @returns {string} La consigne à insérer dans le prompt système, ou une chaîne vide
+ */
+function construireConsigneSiteReference_(estRelance, siteActif) {
+  const site = (siteActif !== undefined)
+    ? String(siteActif || '').trim()
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
+  const cible = (typeof cibleRechercheSiteReference_ === 'function') ? cibleRechercheSiteReference_(site) : '';
+  if (!site || !cible) return '';
+
+  if (estRelance) {
+    return `\n- Ressource complémentaire du Product Expert (${cible}) : lorsqu'un point technique nouveau est abordé, inclus en parallèle une recherche googleSearch « site:${cible} <sujet> ». Si une page précise de ${cible} répond directement à ce point, cite-la au format « Titre précis : ${site} » (ou son URL complète si visible ; le serveur résout automatiquement l'URL exacte de l'article trouvé par googleSearch). Si aucun extrait de ${cible} ne traite directement le problème, ne mentionne pas ${cible}.`;
+  }
+
+  return `
+RESSOURCE COMPLÉMENTAIRE DU PRODUCT EXPERT (${cible}) — TOUJOURS VÉRIFIER, NE CITER QUE SI PERTINENT
+Le Product Expert publie des guides pratiques, comparatifs, scripts et outils sur ${site}.
+1. VÉRIFICATION SYSTÉMATIQUE EN RECHERCHE : hors simple demande de CLARIFICATION, inclus TOUJOURS en parallèle dans tes requêtes googleSearch une recherche « site:${cible} <mots-clés du problème> » en plus de ta recherche sur support.google.com, afin de vérifier s'il existe une ressource dédiée sur ${cible}.
+2. CITATION CONDITIONNELLE (JAMAIS SYSTÉMATIQUE) :
+- Si googleSearch remonte un guide, tutoriel, comparatif, script ou outil de ${cible} qui traite DIRECTEMENT le sujet de la question et apporte une aide concrète, tu DOIS le citer en fin de réponse (seul ou en complément d'un lien support.google.com, dans la limite globale de deux liens).
+- Si googleSearch ne remonte rien sur ${cible} qui traite précisément le problème posé (sujet absent du site, simple présentation générale sans rapport direct, panne matérielle ou récupération de compte), N'AJOUTE AUCUN LIEN vers ${cible}.
+3. FORMAT DE CITATION ADAPTÉ À GOOGLESEARCH :
+L'outil googleSearch masque souvent le chemin complet de l'article derrière le seul nom de domaine « ${cible} ».
+- Si tu vois l'URL complète de la page sur ${cible}, écris : Titre précis de la ressource : https://url-complete
+- Si tu ne vois que le domaine « ${cible} » pour cet extrait pertinent, écris le titre exact de la ressource lue suivi de ${site} :
+  Titre précis de la ressource : ${site}
+Le serveur remplacera automatiquement ${site} par l'URL profonde exacte issue de googleSearch (et supprimera la ligne si aucune sous-page spécifique n'a été trouvée).`;
+}
+
+// Même règle que dans extension/modeles.js : sur le forum, le message est entier. Une limite
+// de lecture de l'outil ne doit jamais être présentée au demandeur comme un défaut de son texte.
+const CONSIGNE_LECTURE_INTERNE = "Le message de l'auteur est complet et lisible sur le forum. Ne dis jamais que son message, sa question ou son texte est incomplet, coupé, tronqué ou mal affiché, et ne parle jamais de ce que tu as reçu ou pu lire. S'il te manque une information, pose directement une question précise sur son problème.";
+
+/**
  * Nettoie les URL générées par Gemini en s'appuyant sur le grounding et en éliminant les liens 404 et redirections Vertex.
  *
  * Un lien mort n'est JAMAIS remplacé par une autre URL : une source sans rapport avec son libellé
@@ -194,10 +725,15 @@ function contientCheminInterface_(body) {
  *
  * @param {string} text Le texte brut généré par Gemini
  * @param {Object} candidate Le candidat retourné par l'API Gemini
+ * @param {string} [siteActif] Site de ressources actif pour la requête en cours
  * @returns {string} Le texte avec les URL vérifiées ou supprimées
  */
-function cleanAndValidateUrls_(text, candidate) {
+function cleanAndValidateUrls_(text, candidate, siteActif) {
   if (!text) return "";
+
+  const site = (siteActif !== undefined)
+    ? String(siteActif || '').trim()
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
 
   // Marqueur interne (caractère NUL, absent de tout texte généré) repérant l'emplacement
   // d'une URL supprimée. Il permet de ne nettoyer la ponctuation qu'à cet endroit précis,
@@ -206,6 +742,7 @@ function cleanAndValidateUrls_(text, candidate) {
 
   // 1. Extraire et résoudre les URL de redirection Vertex AI depuis les groundingChunks
   const verifiedUrls = extraireUrlsGrounding_(candidate);
+  const articlesSiteRef = site ? extraireArticlesSiteReferenceGrounding_(candidate, site) : [];
 
   const urlCache = {};
   const isVerified = (a, b) =>
@@ -219,27 +756,48 @@ function cleanAndValidateUrls_(text, candidate) {
     return urlCache[u] !== 'morte';
   };
 
-  // 2. Traiter les liens Markdown [Titre](URL) -> Titre : URL (sans crochets ni parenthèses)
-  const markdownLinkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g;
-  let cleanedText = text.replace(markdownLinkRegex, (match, label, url) => {
-    const targetUrl = resolveRedirectUrl_(url);
-
-    if (isVerified(targetUrl, url) || isKeepable(targetUrl)) {
-      return `${label} : ${targetUrl}`;
+  // Renvoie l'URL finale à conserver (éventuellement résolue depuis groundingChunks
+  // lorsque googleSearch avait masqué le chemin d'un article du site de ressources),
+  // ou null si le lien doit être retiré.
+  const resoudreUrlConservable = (urlResolue, urlOriginale, contexteLigne) => {
+    if (isTrustedUrl_(urlResolue) || isTrustedUrl_(urlOriginale)) {
+      return canonicalTrustedUrl_(isTrustedUrl_(urlResolue) ? urlResolue : urlOriginale);
     }
 
-    // Lien invalide : on garde le libellé seul, sans injecter d'URL de remplacement sans rapport
+    if (site && estUrlDuSiteReference_(urlResolue, site)) {
+      return choisirArticleSiteReference_(urlResolue, urlOriginale, contexteLigne, articlesSiteRef, isKeepable, site);
+    }
+
+    return (isVerified(urlResolue, urlOriginale) || isKeepable(urlResolue)) ? urlResolue : null;
+  };
+
+  // 2. Traiter les liens Markdown [Titre](URL) -> Titre : URL (sans crochets ni parenthèses)
+  const markdownLinkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g;
+  let cleanedText = text.replace(markdownLinkRegex, (match, label, url, offset, fullString) => {
+    const targetUrl = resolveRedirectUrl_(url);
+    const debutLigne = fullString.lastIndexOf('\n', offset) + 1;
+    const finLigne = fullString.indexOf('\n', offset + match.length);
+    const ligneComplete = fullString.slice(debutLigne, finLigne === -1 ? fullString.length : finLigne);
+
+    const urlRetenue = resoudreUrlConservable(targetUrl, url, label + ' ' + ligneComplete);
+    if (urlRetenue) {
+      return `${label} : ${urlRetenue}`;
+    }
+
+    // Ligne de source autonome rejetée : on pose le marqueur pour ne pas laisser un titre orphelin
+    if (ligneComplete.trim() === match) {
+      return `${label} : ${DROPPED}`;
+    }
+
+    // Lien invalide en milieu de phrase : on garde le libellé seul, sans URL de remplacement
     return label;
   });
 
   // 3. Traiter les URL brutes restantes (redirections Vertex AI, liens inventés, liens morts)
   const rawUrlRegex = /https?:\/\/[^\s\)\],]+/g;
-  cleanedText = cleanedText.replace(rawUrlRegex, (url) => {
+  cleanedText = cleanedText.replace(rawUrlRegex, (url, offset, fullString) => {
     // La ponctuation de fin de phrase n'appartient pas à l'URL : elle est mise de côté
     // AVANT toute vérification, et pas seulement pour les liens de confiance.
-    // Sans cela, un article du Centre d'aide pourtant remonté par googleSearch était
-    // testé sous la forme « .../answer/8253. », renvoyait 404 et disparaissait —
-    // en emportant la fin de la phrase qui l'introduisait.
     const trailing = (url.match(/[.,;:!?]+$/) || [''])[0];
     const bareUrl = trailing ? url.slice(0, -trailing.length) : url;
 
@@ -247,10 +805,13 @@ function cleanAndValidateUrls_(text, candidate) {
       return canonicalTrustedUrl_(bareUrl) + trailing;
     }
 
+    const debutLigne = fullString.lastIndexOf('\n', offset) + 1;
+    const avantUrlSurLigne = fullString.slice(debutLigne, offset);
     const targetUrl = resolveRedirectUrl_(bareUrl);
+    const urlRetenue = resoudreUrlConservable(targetUrl, bareUrl, avantUrlSurLigne);
 
-    if (isVerified(targetUrl, bareUrl) || isKeepable(targetUrl)) {
-      return targetUrl + trailing;
+    if (urlRetenue) {
+      return urlRetenue + trailing;
     }
 
     return DROPPED;
@@ -366,7 +927,7 @@ function apposerSignature_(blocs) {
  *
  * @returns {string} L'instruction système complète
  */
-function buildSystemInstruction_() {
+function buildSystemInstruction_(siteActif) {
   return `Tu rédiges à la place d'un Product Expert bénévole des forums d'aide Google. Ton texte est publié tel quel sur un forum public, lu par d'autres Product Experts expérimentés qui repèrent immédiatement une réponse générée automatiquement.
 
 RÈGLE ABSOLUE N°1 — NE JAMAIS RÉPONDRE À CÔTÉ
@@ -418,7 +979,10 @@ Titre réel de l'article : https://url-exacte
 Ni crochets, ni parenthèses autour des liens.
 La règle « ne jamais inventer » ne t'autorise pas à te passer de source : elle t'impose de reprendre EXACTEMENT les URL renvoyées par googleSearch, sans en deviner ni en reconstruire aucune. Une URL issue des résultats de recherche est fiable par construction — utilise-la. N'omets un lien que si la recherche n'a réellement rien remonté de pertinent.
 Privilégie support.google.com aux blogs et forums tiers.
-La procédure officielle de récupération de compte ci-dessous s'ajoute à ce quota, elle ne le consomme pas.
+La procédure officielle de récupération de compte ci-dessous s'ajoute à ce quota, elle ne le consomme pas.${construireConsigneSiteReference_(false, siteActif)}
+
+CE QUE TU AS REÇU
+${CONSIGNE_LECTURE_INTERNE}
 
 DONNÉES PERSONNELLES
 Ne répète jamais une donnée personnelle présente dans la question. Si le message d'origine en contenait, ajoute une seule phrase à la fin rappelant que le forum est public.
@@ -501,7 +1065,7 @@ function sembleTronque_(text) {
  *
  * @returns {string} L'instruction système complète
  */
-function buildFollowUpInstruction_(peADejaRepondu) {
+function buildFollowUpInstruction_(peADejaRepondu, siteActif) {
   const cadrage = (peADejaRepondu === false)
     ? `Tu rédiges à la place d'un Product Expert bénévole des forums d'aide Google. Il n'a PAS encore écrit sur ce fil : un autre bénévole y a déjà répondu. Tu rédiges sa première intervention.
 
@@ -565,9 +1129,10 @@ N'écris qu'une phrase indiquant qu'il n'y a rien à compléter. Ce message ne s
 STYLE
 - N'écris ni salutation d'ouverture ni signature : elles sont gérées automatiquement. Un message de relance ne recommence pas par une formule de bienvenue.
 - 120 mots maximum. 40 mots maximum en cas RESOLU.
+- ${CONSIGNE_LECTURE_INTERNE}
 - Tout est rédigé dans la langue employée par la personne. Les gabarits ci-dessus sont en français pour t'être expliqués : ce sont des consignes, jamais des phrases à recopier.
 - Pas de « Voici les étapes à suivre », « En résumé », « Il est important de noter que », « N'hésitez pas à », « Je comprends votre frustration », pas de titres en gras, pas d'emoji, pas de séparateurs.
-- Une source du Centre d'aide uniquement si elle apporte un élément NOUVEAU, et seulement si googleSearch l'a réellement renvoyée. Ne recite pas le lien déjà fourni précédemment.`;
+- Une source du Centre d'aide uniquement si elle apporte un élément NOUVEAU, et seulement si googleSearch l'a réellement renvoyée. Ne recite pas le lien déjà fourni précédemment.${construireConsigneSiteReference_(true, siteActif)}`;
 }
 
 /**
@@ -1018,8 +1583,11 @@ function buildFormattedResponse_(lang, displayName, product, technicalResponse, 
  * @param {string} [passedApiKey] Clé API Gemini optionnelle transmise dynamiquement (jamais persistée).
  * @returns {Proposition}
  */
-function generateReply_(content, author = "Utilisateur", product = "Google", passedApiKey = "") {
+function generateReply_(content, author = "Utilisateur", product = "Google", passedApiKey = "", passedReferenceSite = "") {
   const apiKey = (passedApiKey && passedApiKey.trim()) ? passedApiKey.trim() : getGeminiApiKey_();
+  const siteActif = (typeof resoudreSiteReferenceActif_ === 'function')
+    ? resoudreSiteReferenceActif_(passedReferenceSite)
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
   if (!apiKey) {
     return {
       ok: false,
@@ -1046,7 +1614,7 @@ ${sanitizedContent}
 
   const construirePayload = (maxTokens) => ({
     "systemInstruction": {
-      "parts": [{ "text": buildSystemInstruction_() }]
+      "parts": [{ "text": buildSystemInstruction_(siteActif) }]
     },
     "contents": [{
       "role": "user",
@@ -1135,16 +1703,18 @@ ${sanitizedContent}
       }
 
       const envelope = parseModelEnvelope_(rawText);
-      const validated = cleanAndValidateUrls_(envelope.body, candidate);
+      const validated = cleanAndValidateUrls_(envelope.body, candidate, siteActif);
       const humanized = humanizeBody_(validated);
 
       const lang = REPLY_SHELLS[envelope.lang]
         ? envelope.lang
         : detectLanguage_((content || "") + "\n" + humanized);
 
+      const avecRessource = completerSourceSiteReference_(humanized, candidate, envelope.status, lang, siteActif);
+
       // Les consignes du prompt étant en français, l'intitulé de la ligne de récupération
       // peut être recopié tel quel dans une réponse d'une autre langue : on le réaligne.
-      const localise = localiserLigneRecuperation_(humanized, lang);
+      const localise = localiserLigneRecuperation_(avecRessource, lang);
 
       // Une procédure pas-à-pas dans l'interface, rédigée sans aucune source consultée,
       // provient nécessairement de la mémoire d'entraînement du modèle — donc d'un état
@@ -1238,6 +1808,7 @@ function listGeminiModels_() {
  * @param {string} contexte.product Produit Google concerné
  * @param {boolean} [contexte.peADejaRepondu] false si le Product Expert n'a pas encore écrit sur ce fil
  * @param {string} [contexte.apiKey] Clé API Gemini transmise dynamiquement (jamais persistée)
+ * @param {string} [contexte.referenceSite] Site de ressources transmis par l'extension (jamais persisté)
  * @returns {PropositionRelance}
  */
 function generateFollowUp_(contexte) {
@@ -1247,6 +1818,9 @@ function generateFollowUp_(contexte) {
   const apiKey = (contexte.apiKey && String(contexte.apiKey).trim())
     ? String(contexte.apiKey).trim()
     : getGeminiApiKey_();
+  const siteActif = (typeof resoudreSiteReferenceActif_ === 'function')
+    ? resoudreSiteReferenceActif_(contexte.referenceSite)
+    : ((typeof getSiteReference_ === 'function') ? getSiteReference_() : '');
   if (!apiKey) {
     return {
       ok: false, suite: 'ERREUR', confidence: 'FAIBLE', lang: 'fr', repeatsPrevious: false, truncated: false,
@@ -1291,7 +1865,7 @@ ${followUp}
     "headers": { "x-goog-api-key": apiKey },
     "muteHttpExceptions": true,
     "payload": JSON.stringify({
-      "systemInstruction": { "parts": [{ "text": buildFollowUpInstruction_(contexte.peADejaRepondu !== false) }] },
+      "systemInstruction": { "parts": [{ "text": buildFollowUpInstruction_(contexte.peADejaRepondu !== false, siteActif) }] },
       "contents": [{ "role": "user", "parts": [{ "text": userTurn }] }],
       "tools": [{ "googleSearch": {} }],
       "generationConfig": { "temperature": 0.85, "topP": 0.95, "maxOutputTokens": maxTokens }
@@ -1341,11 +1915,12 @@ ${followUp}
     }
 
     const envelope = parseFollowUpEnvelope_(rawText);
-    const validated = cleanAndValidateUrls_(envelope.body, candidate);
+    const validated = cleanAndValidateUrls_(envelope.body, candidate, siteActif);
     const humanized = humanizeBody_(validated);
 
     const lang = REPLY_SHELLS[envelope.lang] ? envelope.lang : detectLanguage_(followUp + "\n" + humanized);
-    const localise = localiserLigneRecuperation_(humanized, lang);
+    const avecRessource = completerSourceSiteReference_(humanized, candidate, envelope.suite, lang, siteActif);
+    const localise = localiserLigneRecuperation_(avecRessource, lang);
 
     // Garde-fou anti-redite : si la proposition recouvre largement la réponse déjà publiée,
     // c'est qu'elle la reformule — exactement ce que la personne vient de dire inopérant.

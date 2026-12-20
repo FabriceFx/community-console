@@ -1,0 +1,179 @@
+{
+  "extName": {
+    "message": "Assistant Brouillons IA – Communauté d'aide"
+  },
+  "extDescription": {
+    "message": "Prépare des brouillons de réponse assistés par IA et des réponses types dans l'éditeur de la Console de la Communauté, sans publication automatique."
+  },
+  "btnDraft": {
+    "message": "Brouillon"
+  },
+  "btnDraftGenerating": {
+    "message": "Génération…"
+  },
+  "btnDraftInserted": {
+    "message": "Brouillon inséré"
+  },
+  "btnDraftRegenerate": {
+    "message": "Régénérer"
+  },
+  "btnTemplates": {
+    "message": "Réponses types"
+  },
+  "chkAdaptWithAi": {
+    "message": "Adapter avec l'IA"
+  },
+  "confirmOverwriteTitle": {
+    "message": "Un texte est déjà présent dans l'éditeur"
+  },
+  "confirmOverwriteBody": {
+    "message": "Voulez-vous remplacer le texte actuellement saisi dans le champ de réponse ?"
+  },
+  "confirmBtnReplace": {
+    "message": "Remplacer le texte actuel"
+  },
+  "confirmBtnRegenerate": {
+    "message": "Régénérer et remplacer"
+  },
+  "confirmBtnCancel": {
+    "message": "Annuler"
+  },
+  "warnEditorNotFound": {
+    "message": "Éditeur introuvable – mise à jour des sélecteurs nécessaire"
+  },
+  "warnReplyButtonNotFound": {
+    "message": "Bouton Répondre introuvable – mise à jour des sélecteurs nécessaire"
+  },
+  "errMissingKeyGemini": {
+    "message": "Clé API Gemini manquante. Ouvrez les options de l'extension pour la configurer."
+  },
+  "errMissingKeyClaude": {
+    "message": "Clé API Claude manquante. Ouvrez les options de l'extension pour la configurer."
+  },
+  "errInvalidKey": {
+    "message": "Clé API refusée par le fournisseur. Vérifiez votre clé dans les options."
+  },
+  "errQuota": {
+    "message": "Quota ou limite d'appels atteint (HTTP 429). Patientez quelques instants."
+  },
+  "errTimeout": {
+    "message": "Délai d'expiration dépassé (30 s). Vérifiez votre connexion ou réessayez."
+  },
+  "errTabBusy": {
+    "message": "Une génération est déjà en cours sur cet onglet."
+  },
+  "errNetwork": {
+    "message": "Erreur réseau lors de l'appel au fournisseur d'IA."
+  },
+  "optTitle": {
+    "message": "Options – Brouillons assistés par IA"
+  },
+  "optSubtitle": {
+    "message": "Configurez votre fournisseur d'IA, votre prompt système et votre bibliothèque de réponses types. Aucune réponse n'est jamais publiée automatiquement."
+  },
+  "optSectionProvider": {
+    "message": "Fournisseur d'IA et modèle"
+  },
+  "optProviderLabel": {
+    "message": "Fournisseur actif"
+  },
+  "optModelLabel": {
+    "message": "Nom du modèle"
+  },
+  "optGeminiKeyLabel": {
+    "message": "Clé API Gemini (stockée localement)"
+  },
+  "optClaudeKeyLabel": {
+    "message": "Clé API Claude (stockée localement)"
+  },
+  "optDailyCalls": {
+    "message": "Appels effectués aujourd'hui :"
+  },
+  "optBtnTestConnection": {
+    "message": "Tester la connexion"
+  },
+  "optSectionPrompt": {
+    "message": "Prompt système"
+  },
+  "optBtnResetPrompt": {
+    "message": "Rétablir par défaut"
+  },
+  "optSectionTemplates": {
+    "message": "Bibliothèque de réponses types"
+  },
+  "optTemplatesHint": {
+    "message": "Variables disponibles : {prenom}, {produit}, {langue}. Synchronisées via votre profil Chrome."
+  },
+  "optBtnAddTemplate": {
+    "message": "Ajouter un modèle"
+  },
+  "optBtnResetTemplates": {
+    "message": "Rétablir les 6 modèles par défaut"
+  },
+  "optBtnExportJson": {
+    "message": "Exporter en JSON"
+  },
+  "optBtnImportJson": {
+    "message": "Importer un JSON"
+  },
+  "optSectionShortcuts": {
+    "message": "Raccourcis, cadence et cache"
+  },
+  "optDisplayNameLabel": {
+    "message": "Nom d'affichage sur le forum (repérage des relances)"
+  },
+  "optDelayLabel": {
+    "message": "Pause entre les appels successifs (ms)"
+  },
+  "optBtnClearCache": {
+    "message": "Vider le cache des brouillons"
+  },
+  "optBtnSave": {
+    "message": "Enregistrer les options"
+  },
+  "optSavedSuccess": {
+    "message": "Options enregistrées."
+  },
+  "optCacheCleared": {
+    "message": "Cache des brouillons vidé."
+  },
+  "popupOpenOptions": {
+    "message": "Ouvrir toutes les options (modèles, prompt, test)"
+  },
+  "btnPrepareDrafts": {
+    "message": "Préparer les brouillons"
+  },
+  "btnStopPrepare": {
+    "message": "Arrêter"
+  },
+  "badgeDraftReady": {
+    "message": "brouillon prêt"
+  },
+  "btnInsertPrepared": {
+    "message": "Insérer le brouillon préparé"
+  },
+  "optSectionSignature": {
+    "message": "Formule de politesse et signature"
+  },
+  "optSignatureHint": {
+    "message": "Ajoutées automatiquement à la fin de chaque brouillon et réponse type. Vous pouvez saisir plusieurs formules (une par ligne) pour varier naturellement, ou laisser vide."
+  },
+  "optSignatureNameLabel": {
+    "message": "Votre prénom ou signature en fin de message"
+  },
+  "optClosingFrLabel": {
+    "message": "Formule(s) de politesse (français)"
+  },
+  "optClosingEnLabel": {
+    "message": "Formule(s) de politesse (anglais)"
+  },
+  "pregenStopped": {
+    "message": "Préparation interrompue"
+  },
+  "errTruncated": { "message": "Brouillon incomplet : le modèle a atteint sa limite de longueur. Rien n'a été inséré, relancez la génération." },
+  "warnThreadChanged": { "message": "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré." },
+  "confirmTitleOnly": { "message": "Le texte de la question n'a pas pu être lu sur cette page.\n\nGénérer quand même un brouillon à partir du seul titre ?" },
+  "preparedFromExcerpt": { "message": "Préparé depuis la liste, d'après le titre et l'extrait seulement. « Brouillon » lit la question entière." },
+  "pregenNoExcerpt": { "message": "sans extrait lisible" },
+  "errInternalLeak": { "message": "Brouillon écarté : l'IA y disait au demandeur que son message était incomplet. Relancez « Brouillon » depuis le fil." }
+}
