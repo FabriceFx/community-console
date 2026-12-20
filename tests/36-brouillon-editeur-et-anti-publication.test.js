@@ -356,6 +356,7 @@ function monterPageFil(options) {
     chrome: {
       i18n: { getUILanguage: () => 'fr', getMessage: () => '' },
       runtime: {
+        id: 'extension-de-test',
         lastError: null,
         getManifest: () => ({ version: '1.17.0' }),
         sendMessage: (msg, cb) => {
@@ -421,6 +422,10 @@ function monterPageFil(options) {
 
     const btnBrouillon = page.documentSimule.getElementById('pe-draft-btn');
     check('bouton Brouillon injecté sur le fil', !!btnBrouillon, (v) => v === true);
+    const btnSources = page.documentSimule.getElementById('pe-tracker-btn');
+    check('les deux boutons se distinguent par leur nom', [btnBrouillon.textContent, btnSources.textContent].join(' | '),
+      (t) => t === '⚡ Brouillon rapide | 🔎 Réponse avec sources');
+    check('chacun explique son rôle au survol', /sans recherche/.test(btnBrouillon.title) && /contrôle des liens/.test(btnSources.title), (v) => v === true);
     check('bouton Publier de Google initialement inactif', page.btnPublier.disabled, (v) => v === true);
 
     await page.ctx.declencherGenerationBrouillon();
@@ -702,6 +707,36 @@ function monterPageFil(options) {
     await new Promise((r) => setTimeout(r, 10));
     check('bouton d\'insertion absent', !!page.documentSimule.getElementById('pe-insert-cached-btn'), (v) => v === false);
     check('entrée supprimée', 'brouillon_cache_9001' in page.localStore, (v) => v === false);
+  }
+
+  console.log('\n14. Extension rechargée, page restée ouverte : explication claire sur chaque bouton');
+  {
+    // Forme réelle : après rechargement, chrome.runtime.id disparaît et les appels lèvent
+    const perimer = (page) => {
+      const lever = () => { throw new Error('Extension context invalidated.'); };
+      delete page.ctx.chrome.runtime.id;
+      page.ctx.chrome.runtime.sendMessage = lever;
+      page.ctx.chrome.storage.local.get = lever;
+      page.ctx.chrome.storage.sync.get = lever;
+    };
+    const modele = { id: 'a', titre: 'A', raccourci: '', contenu: 'Bonjour {prenom},' };
+    const actions = {
+      'Brouillon': (p) => p.ctx.declencherGenerationBrouillon(),
+      'Réponse type': (p) => p.ctx.appliquerModeleType(modele, false),
+      'Préparer les brouillons': (p) => p.ctx.executerPreGenerationListe(),
+      'Réponse avec sources': (p) => p.documentSimule.getElementById('pe-tracker-btn').click()
+    };
+    for (const [nom, agir] of Object.entries(actions)) {
+      const page = monterPageFil({ editeurDejaOuvert: true });
+      page.ctx.initTracker();
+      page.editeur.innerText = 'Mon texte en cours.';
+      perimer(page);
+      // Sans la garde, l'action resterait suspendue à la confirmation de remplacement
+      await Promise.race([agir(page), new Promise((r) => setTimeout(r, 30))]);
+      const banniere = page.documentSimule.getElementById('pe-toast-notification');
+      check(nom + ' : invite à recharger la page', banniere && banniere.textContent, (t) => /rechargez cette page/i.test(t || ''));
+      check(nom + ' : texte en cours intact', page.editeur.innerText, (t) => t === 'Mon texte en cours.');
+    }
   }
 
   console.log('\n' + (fails === 0 ? 'Tous les tests passent.' : fails + ' test(s) en échec.'));

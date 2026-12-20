@@ -18,7 +18,7 @@ Cet outil est destiné aux **Product Experts (PE) Google**. Il rédige une propo
 ### 🚀 Fonctionnalités & Avancées Récentes
 
 #### 🧩 Extension Chrome
-- **Bouton flottant « ✍️ Proposer une réponse »** : Injecté automatiquement sur les pages des fils desktop.
+- **Bouton flottant « 🔎 Réponse avec sources »** : Injecté automatiquement sur les pages des fils desktop. Il passe par la WebApp : recherche dans l'aide officielle et contrôle des liens. **« ⚡ Brouillon rapide »** interroge Gemini ou Claude en direct, sans recherche.
 - **Extraction automatique du DOM** : Titre, auteur, produit Google concerné, corps de la question et détails techniques.
 - **Service Worker d'Arrière-Plan (`background.js`)** : Gestion asynchrone des requêtes HTTP Cross-Origin vers Google Apps Script sans blocage CORS.
 - **Placement Automatique de la Réponse** :
@@ -115,7 +115,7 @@ Une mise à jour qui ajoute une portée OAuth (c'est le cas de la v1.14.0, avec 
 
 ### 💡 Utilisation
 1. **Depuis la liste des fils (« Aucune réponse »)** : cliquez sur **« ⚡ Préparer les brouillons »** pour pré-générer séquentiellement les brouillons des questions ouvertes visibles (en ignorant automatiquement les guides, vidéos, fils verrouillés et fils déjà répondus par un expert). Une pastille **« ✓ brouillon prêt »** s'affiche sur chaque ligne prête.
-2. **Dans un fil** : cliquez sur **« ⚡ Insérer le brouillon préparé »** (instantané, sans appel réseau) ou sur **« ✍️ Brouillon »** (ou choisissez l'une des **« 📋 Réponses types »** / `Alt+1` à `Alt+6`).
+2. **Dans un fil** : cliquez sur **« ⚡ Insérer le brouillon préparé »** (instantané, sans appel réseau) ou sur **« ⚡ Brouillon rapide »** (ou choisissez l'une des **« 📋 Réponses types »** / `Alt+1` à `Alt+6`).
 3. L'extension ouvre l'éditeur via **Répondre** et y dépose le texte. **Rien n'est jamais publié automatiquement** : la relecture et le clic sur **Publier** restent exclusivement les vôtres.
 
 ---
@@ -134,8 +134,8 @@ Une mise à jour qui ajoute une portée OAuth (c'est le cas de la v1.14.0, avec 
 #### 2. Garanties et limites
 - **Zéro action publique automatique** : l'extension s'interdit tout clic sur *Publier*, *Envoyer*, *Voter*, *Recommander* ou *Marquer comme réponse*. La barrière `PE_SELECTEURS.cliquerOuvertureEditeurSeulement` dans `extension/selecteurs.js` bloque structurellement toute action autre que l'ouverture locale de l'éditeur (*Répondre*).
 - **Protection du texte en cours** : si l'éditeur contient déjà du texte tapé à la main ou un précédent brouillon, une confirmation explicite est toujours demandée avant tout remplacement.
-- **Fils où vous avez déjà répondu** : le bouton **« ✍️ Brouillon »**, le brouillon préparé et la pastille **« ✓ brouillon prêt »** disparaissent. Cela suppose votre **nom d'affichage** renseigné. La liste n'indique pas qui a répondu : un fil n'y est reconnu qu'après avoir été ouvert une fois (mémoire de 90 jours, sur cet ordinateur).
-- **Pré-génération depuis la liste** : seuls le titre et l'extrait visibles sur la ligne sont transmis à l'IA, pas la question entière ni les réponses déjà publiées. Un brouillon préparé est donc moins précis que celui du bouton **« ✍️ Brouillon »**, qui lit tout le fil. Une ligne sans extrait lisible n'est pas préparée.
+- **Fils où vous avez déjà répondu** : le bouton **« ⚡ Brouillon rapide »**, le brouillon préparé et la pastille **« ✓ brouillon prêt »** disparaissent. Cela suppose votre **nom d'affichage** renseigné. La liste n'indique pas qui a répondu : un fil n'y est reconnu qu'après avoir été ouvert une fois (mémoire de 90 jours, sur cet ordinateur).
+- **Pré-génération depuis la liste** : seuls le titre et l'extrait visibles sur la ligne sont transmis à l'IA, pas la question entière ni les réponses déjà publiées. Un brouillon préparé est donc moins précis que celui du bouton **« ⚡ Brouillon rapide »**, qui lit tout le fil. Une ligne sans extrait lisible n'est pas préparée.
 - **Question illisible** : si le corps n'apparaît pas dans les 3 secondes, l'extension demande votre accord avant de générer à partir du seul titre.
 - **Cadence et garde-fous** : délai d'expiration de 30 s par appel, une seule génération active à la fois par onglet, compteur quotidien visible dans les options, et purge automatique après 48 h de tout brouillon en cache.
 
@@ -166,7 +166,7 @@ Tous les sélecteurs de la Console sont regroupés dans un fichier unique : `ext
 ### 🚀 Features & Recent Developments
 
 #### 🧩 Chrome Extension
-- **Floating "✍️ Proposer une réponse" Button**: Injected automatically on Google Support / Community Console thread pages.
+- **Floating "🔎 Sourced reply" Button**: Injected automatically on Community Console thread pages. It goes through the Web App, with official help search and link checking. **"⚡ Quick draft"** calls Gemini or Claude directly, without searching.
 - **Automated DOM Extraction**: Scrapes thread title, author, product, question content, and technical details.
 - **Background Service Worker (`background.js`)**: Handles cross-origin HTTP requests to Apps Script without CORS restrictions.
 - **Automatic Reply Placement**:

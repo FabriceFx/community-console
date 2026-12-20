@@ -2,6 +2,11 @@
 
 Toutes les modifications notables apportées à ce projet sont documentées dans ce fichier.
 
+## [Non publié]
+
+- **Boutons renommés selon leur rôle** : « Brouillon » devient **« ⚡ Brouillon rapide »** (IA en direct, sans recherche) et « Proposer une réponse » devient **« 🔎 Réponse avec sources »** (recherche et contrôle des liens, via la WebApp). Une infobulle explique chacun.
+- **Page ouverte avant une mise à jour de l'extension (`extension/content.js`)** : les boutons invitent à recharger la page, au lieu d'afficher « Extension context invalidated » ou de réclamer des réglages déjà enregistrés.
+
 ## [1.18.2] - 2026-12-20
 
 ### 🛡️ Corrections de fiabilité des brouillons IA

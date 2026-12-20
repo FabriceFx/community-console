@@ -1080,6 +1080,7 @@ function creerBoutonRelance(premiereIntervention) {
   const libelleInitial = btn.innerHTML;
 
   btn.addEventListener('click', async () => {
+    if (signalerPagePerimee()) return;
     const config = await getStorage(['webappUrl', 'sharedSecret', 'peDisplayName', 'geminiApiKey', 'referenceSite']);
     if (!config.webappUrl || !config.sharedSecret) {
       alert("Configurez d'abord l'URL de la WebApp et le secret partagé dans les options de l'extension.");
@@ -1415,6 +1416,27 @@ function afficherNotificationDiscrete(message, niveau = 'alerte') {
   setTimeout(() => {
     if (bloc._parent || bloc.parentNode) bloc.remove();
   }, 6000);
+}
+
+// Identifiant relevé au chargement : Chrome le retire quand l'extension est rechargée,
+// alors que ce script continue de tourner dans les onglets déjà ouverts.
+const idExtensionAuChargement = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) || '';
+
+/**
+ * Signale une page dont l'extension a été rechargée ou mise à jour depuis son ouverture.
+ *
+ * À vérifier avant toute action : la lecture des réglages échoue alors en silence, et
+ * l'on réclamerait à tort une URL ou une clé pourtant enregistrées.
+ *
+ * @returns {boolean} true si la page doit être rechargée
+ */
+function signalerPagePerimee() {
+  if (!idExtensionAuChargement || (chrome.runtime && chrome.runtime.id)) return false;
+  afficherNotificationDiscrete(
+    libelleUi('warnReloadPage', "L'extension a été mise à jour : rechargez cette page (copiez d'abord votre texte en cours, s'il y en a un)."),
+    'alerte'
+  );
+  return true;
 }
 
 /**
@@ -1877,6 +1899,7 @@ async function insererBrouillonEditeur(texte, options) {
  * @returns {Promise<boolean>}
  */
 async function declencherGenerationBrouillon(options) {
+  if (signalerPagePerimee()) return false;
   if (generationBrouillonEnCours) {
     afficherNotificationDiscrete(
       libelleUi('errTabBusy', 'Une génération est déjà en cours sur cet onglet.'),
@@ -1960,7 +1983,7 @@ async function declencherGenerationBrouillon(options) {
     if (btn) {
       btn.disabled = false;
       if (!brouillonDejaInsereSurCeFil) {
-        btn.textContent = '✍️ ' + libelleUi('btnDraft', 'Brouillon');
+        btn.textContent = '⚡ ' + libelleUi('btnDraft', 'Brouillon rapide');
       } else {
         btn.textContent = '✨ ' + libelleUi('btnDraftRegenerate', 'Régénérer');
       }
@@ -1978,6 +2001,7 @@ async function declencherGenerationBrouillon(options) {
  */
 async function appliquerModeleType(modele, adapterAvecIa) {
   if (!modele || !modele.contenu) return false;
+  if (signalerPagePerimee()) return false;
 
   const contexte = extraireContexteBrouillon();
   const interpolateur = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && globalThis.PE_MODELES.remplacerVariablesModele)
@@ -2012,7 +2036,7 @@ async function appliquerModeleType(modele, adapterAvecIa) {
 }
 
 /**
- * Localise un conteneur d'actions du fil ou de l'éditeur pour y ancrer la barre « Brouillon » en ligne.
+ * Localise un conteneur d'actions du fil ou de l'éditeur pour y ancrer la barre « Brouillon rapide » en ligne.
  * @returns {HTMLElement|null}
  */
 function trouverAncreBarreBrouillon() {
@@ -2044,7 +2068,8 @@ function creerBarreBrouillon() {
   btnBrouillon.id = 'pe-draft-btn';
   btnBrouillon.type = 'button';
   btnBrouillon.className = 'pe-btn-action pe-btn-primaire';
-  btnBrouillon.textContent = '✍️ ' + libelleUi('btnDraft', 'Brouillon');
+  btnBrouillon.title = libelleUi('tipDraft', "Rapide : Gemini ou Claude répond de mémoire, sans recherche. Vérifiez les liens et les noms de menus.");
+  btnBrouillon.textContent = '⚡ ' + libelleUi('btnDraft', 'Brouillon rapide');
 
   btnBrouillon.addEventListener('click', () => {
     declencherGenerationBrouillon();
@@ -2216,7 +2241,7 @@ async function proposerBrouillonPrepareSiDisponible(barre, btnReference) {
     btnCache.id = 'pe-insert-cached-btn';
     btnCache.type = 'button';
     btnCache.className = 'pe-btn-action pe-btn-cache-pret';
-    btnCache.title = libelleUi('preparedFromExcerpt', "Préparé depuis la liste, d'après le titre et l'extrait seulement. « Brouillon » lit la question entière.");
+    btnCache.title = libelleUi('preparedFromExcerpt', "Préparé depuis la liste, d'après le titre et l'extrait seulement. « Brouillon rapide » lit la question entière.");
     btnCache.textContent = '⚡ ' + libelleUi('btnInsertPrepared', 'Insérer le brouillon préparé');
 
     btnCache.addEventListener('click', async () => {
@@ -2470,7 +2495,7 @@ function demanderArretPreGeneration() {
  * @returns {Promise<{generes: number, dejaPrets: number, ignores: number}>}
  */
 async function executerPreGenerationListe() {
-  if (preGenerationEnCours) {
+  if (preGenerationEnCours || signalerPagePerimee()) {
     return { generes: 0, dejaPrets: 0, ignores: 0 };
   }
 
@@ -2719,11 +2744,13 @@ function creerBoutonPrincipal() {
 
   const btn = document.createElement('button');
   btn.id = 'pe-tracker-btn';
-  btn.innerHTML = '✍️ Proposer une réponse';
-  btn.title = "Analyser ce fil et placer une proposition de réponse dans le champ d'édition";
+  const libelleAuRepos = '🔎 ' + libelleUi('btnSourced', 'Réponse avec sources');
+  btn.textContent = libelleAuRepos;
+  btn.title = libelleUi('tipSourced', "Plus complet : recherche dans l'aide officielle et contrôle des liens, via votre WebApp. Le contenu reste à relire.");
   btn.type = 'button';
   
   btn.addEventListener('click', async () => {
+    if (signalerPagePerimee()) return;
     btn.disabled = true;
     btn.innerHTML = '⏳ Analyse Gemini...';
     
@@ -2737,14 +2764,14 @@ function creerBoutonPrincipal() {
       if (!webappUrl) {
         alert("Veuillez d'abord configurer l'URL de la WebApp Google Apps Script dans les options de l'extension (clic sur l'icône de l'extension dans Chrome).");
         btn.disabled = false;
-        btn.innerHTML = '✍️ Proposer une réponse';
+        btn.textContent = libelleAuRepos;
         return;
       }
 
       if (!sharedSecret) {
         alert("Secret partagé manquant.\n\nGénérez-le dans Google Sheets via « 🛠️ Suivi PE > Ouvrir le panneau de contrôle », puis recopiez-le dans les options de l'extension.");
         btn.disabled = false;
-        btn.innerHTML = '✍️ Proposer une réponse';
+        btn.textContent = libelleAuRepos;
         return;
       }
 
@@ -2789,7 +2816,7 @@ function creerBoutonPrincipal() {
           alert("Erreur de communication avec l'extension Chrome : " + (msgErr.message || msgErr));
         }
         btn.disabled = false;
-        btn.innerHTML = '✍️ Proposer une réponse';
+        btn.textContent = libelleAuRepos;
         return;
       }
 
@@ -2871,7 +2898,7 @@ function creerBoutonPrincipal() {
       etatBouton(btn, 'erreur');
     } finally {
       setTimeout(() => {
-        btn.innerHTML = '✍️ Proposer une réponse';
+        btn.textContent = libelleAuRepos;
         etatBouton(btn, null);
         btn.disabled = false;
       }, 4000);

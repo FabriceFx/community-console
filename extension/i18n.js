@@ -8,7 +8,10 @@
 (function (racine) {
   const DICTIONNAIRE_REPLI = {
     fr: {
-      btnDraft: 'Brouillon',
+      btnDraft: 'Brouillon rapide',
+      btnSourced: "Réponse avec sources",
+      tipDraft: "Rapide : Gemini ou Claude répond de mémoire, sans recherche. Vérifiez les liens et les noms de menus.",
+      tipSourced: "Plus complet : recherche dans l'aide officielle et contrôle des liens, via votre WebApp. Le contenu reste à relire.",
       btnDraftGenerating: 'Génération…',
       btnDraftInserted: 'Brouillon inséré',
       btnDraftRegenerate: 'Régénérer',
@@ -64,14 +67,18 @@
       optClosingEnLabel: 'Formule(s) de politesse (anglais)',
       pregenStopped: 'Préparation interrompue',
       errTruncated: "Brouillon incomplet : le modèle a atteint sa limite de longueur. Rien n'a été inséré, relancez la génération.",
-      errInternalLeak: "Brouillon écarté : l'IA y disait au demandeur que son message était incomplet. Relancez « Brouillon » depuis le fil.",
+      errInternalLeak: "Brouillon écarté : l'IA y disait au demandeur que son message était incomplet. Relancez « Brouillon rapide » depuis le fil.",
+      warnReloadPage: "L'extension a été mise à jour : rechargez cette page (copiez d'abord votre texte en cours, s'il y en a un).",
       warnThreadChanged: "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré.",
       confirmTitleOnly: "Le texte de la question n'a pas pu être lu sur cette page.\n\nGénérer quand même un brouillon à partir du seul titre ?",
-      preparedFromExcerpt: "Préparé depuis la liste, d'après le titre et l'extrait seulement. « Brouillon » lit la question entière.",
+      preparedFromExcerpt: "Préparé depuis la liste, d'après le titre et l'extrait seulement. « Brouillon rapide » lit la question entière.",
       pregenNoExcerpt: "sans extrait lisible"
     },
     en: {
-      btnDraft: 'Draft',
+      btnDraft: 'Quick draft',
+      btnSourced: "Sourced reply",
+      tipDraft: "Fast: Gemini or Claude answers from memory, without searching. Check links and menu names.",
+      tipSourced: "More thorough: searches official help and checks links, via your WebApp. Still review the content.",
       btnDraftGenerating: 'Generating…',
       btnDraftInserted: 'Draft inserted',
       btnDraftRegenerate: 'Regenerate',
@@ -127,10 +134,11 @@
       optClosingEnLabel: 'Closing formula(s) (English)',
       pregenStopped: 'Preparation stopped',
       errTruncated: "Incomplete draft: the model hit its length limit. Nothing was inserted, please generate again.",
-      errInternalLeak: "Draft discarded: the AI told the author their message was incomplete. Run “Draft” again from the thread.",
+      errInternalLeak: "Draft discarded: the AI told the author their message was incomplete. Run “Quick draft” again from the thread.",
+      warnReloadPage: "The extension was updated: reload this page (copy any text in progress first).",
       warnThreadChanged: "You switched threads during generation: the draft was not inserted.",
       confirmTitleOnly: "The question text could not be read on this page.\n\nGenerate a draft from the title only?",
-      preparedFromExcerpt: "Prepared from the list, using only the title and excerpt. “Draft” reads the full question.",
+      preparedFromExcerpt: "Prepared from the list, using only the title and excerpt. “Quick draft” reads the full question.",
       pregenNoExcerpt: "without a readable excerpt"
     }
   };

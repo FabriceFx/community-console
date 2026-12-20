@@ -726,7 +726,7 @@ async function traiterGenerationBrouillon(request, sender) {
       return {
         success: false,
         code: 'INTERNAL_LEAK',
-        error: messageTraduit('errInternalLeak', "Brouillon écarté : l'IA y disait au demandeur que son message était incomplet. Relancez « Brouillon » depuis le fil.")
+        error: messageTraduit('errInternalLeak', "Brouillon écarté : l'IA y disait au demandeur que son message était incomplet. Relancez « Brouillon rapide » depuis le fil.")
       };
     }
 
