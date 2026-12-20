@@ -171,13 +171,15 @@
     "message": "Preparation stopped"
   },
   "errTruncated": { "message": "Incomplete draft: the model hit its length limit. Nothing was inserted, please generate again." },
-  "warnThreadChanged": { "message": "You switched threads during generation: the draft was not inserted." },
+  "warnThreadChanged": { "message": "You switched threads during generation: the draft was not inserted; it is waiting on the original thread." },
   "confirmTitleOnly": { "message": "The question text could not be read on this page.\n\nGenerate a draft from the title only?" },
-  "preparedFromExcerpt": { "message": "Prepared from the list, using only the title and excerpt. “Quick draft” reads the full question." },
+  "preparedFromExcerpt": { "message": "Prepared from the list, using only the title and excerpt. Once inserted, “Regenerate” reads the full question." },
   "pregenNoExcerpt": { "message": "without a readable excerpt" },
   "errInternalLeak": { "message": "Draft discarded: the AI told the author their message was incomplete. Run “Quick draft” again from the thread." },
   "warnReloadPage": { "message": "The extension was updated: reload this page (copy any text in progress first)." },
   "btnSourced": { "message": "Sourced reply" },
   "tipDraft": { "message": "Fast: Gemini or Claude answers from memory, without searching. Check links and menu names." },
-  "tipSourced": { "message": "More thorough: searches official help and checks links, via your WebApp. Still review the content." }
+  "tipSourced": { "message": "More thorough: searches official help and checks links, via your WebApp. Still review the content." },
+  "optAutoRefreshLabel": { "message": "Refresh the forum page every (minutes, 0 = never)" },
+  "optAutoRefreshHint": { "message": "Only after 2 minutes without activity. Never during a generation, or while the editor contains text." }
 }

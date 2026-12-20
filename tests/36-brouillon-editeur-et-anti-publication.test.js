@@ -739,6 +739,86 @@ function monterPageFil(options) {
     }
   }
 
+  console.log('\n15. Actualisation périodique : au repos seulement, jamais au prix d\'un texte ou d\'un traitement');
+  {
+    const ouvrir = async (stockageLocal) => {
+      const page = monterPageFil({ editeurDejaOuvert: true, stockageLocal });
+      page.rechargements = 0;
+      page.emplacement.reload = () => { page.rechargements++; };
+      page.ctx.initTracker();
+      await new Promise((r) => setTimeout(r, 5));
+      return page;
+    };
+    const dans = (minutes) => Date.now() + minutes * 60 * 1000;
+    const essai = (page, minutes) => { page.rechargements = 0; page.ctx.actualiserSiPossible(dans(minutes)); return page.rechargements; };
+
+    const page = await ouvrir({});
+    check('avant 10 minutes : rien', essai(page, 9), (n) => n === 0);
+    check('après 10 minutes au repos : page actualisée', essai(page, 11), (n) => n === 1);
+
+    page.editeur.innerText = 'Ma réponse en cours';
+    check('texte dans l\'éditeur : rien', essai(page, 11), (n) => n === 0);
+    page.editeur.hidden = true;
+    check('texte dans un éditeur replié : rien', essai(page, 11), (n) => n === 0);
+    page.editeur.innerText = '';
+
+    const boutonSources = page.documentSimule.getElementById('pe-tracker-btn');
+    boutonSources.disabled = true;
+    check('« Réponse avec sources » en cours : rien', essai(page, 11), (n) => n === 0);
+    boutonSources.disabled = false;
+
+    let pendant = null;
+    const generation = await ouvrir({});
+    generation.ctx.chrome.runtime.sendMessage = (_m, cb) => { pendant = essai(generation, 11); cb({ success: false, error: 'x' }); };
+    await generation.ctx.declencherGenerationBrouillon();
+    check('« Brouillon rapide » en cours : rien', pendant, (n) => n === 0);
+
+    const court = await ouvrir({ autoRefreshMinutes: 1 });
+    check('activité il y a moins de 2 minutes : rien', essai(court, 1.5), (n) => n === 0);
+    check('puis actualisée une fois au repos', essai(court, 2.5), (n) => n === 1);
+
+    const jamais = await ouvrir({ autoRefreshMinutes: 0 });
+    check('réglage 0 : jamais', essai(jamais, 600), (n) => n === 0);
+
+    const perimee = await ouvrir({});
+    delete perimee.ctx.chrome.runtime.id;
+    check('extension mise à jour : actualisée dès le repos, sans attendre 10 minutes', essai(perimee, 3), (n) => n === 1);
+  }
+
+  console.log('\n16. Brouillon déjà disponible : réutilisé, jamais régénéré sans demande explicite');
+  {
+    const page = monterPageFil({ stockageLocal: { brouillon_cache_9001: {
+      titre: 'T', texte: 'Bonjour Sophie,\n\nBrouillon déjà prêt.', creeLe: Date.now()
+    } } });
+    page.ctx.initTracker();
+    await new Promise((r) => setTimeout(r, 10));
+    const bouton = (id) => page.documentSimule.getElementById(id);
+    check('seul « Insérer le brouillon préparé » est proposé',
+      !!bouton('pe-insert-cached-btn') && bouton('pe-draft-btn').hidden, (v) => v === true);
+
+    // Clic plus rapide que la lecture du cache : même garantie
+    check('une demande de brouillon insère celui qui existe', await page.ctx.declencherGenerationBrouillon(), (v) => v === true);
+    check('texte existant inséré', page.editeur.innerText, (t) => t.includes('Brouillon déjà prêt.'));
+    check('aucun appel IA', page.nbAppelsSw(), (n) => n === 0);
+    check('« Régénérer » devient disponible',
+      !bouton('pe-draft-btn').hidden && bouton('pe-draft-btn').textContent, (t) => /Régénérer/.test(t));
+    check('bouton d\'insertion retiré', !!bouton('pe-insert-cached-btn'), (v) => v === false);
+
+    const p = page.ctx.declencherGenerationBrouillon();
+    await new Promise((r) => setTimeout(r, 5));
+    bouton('pe-confirm-accept-btn').click();
+    await p;
+    check('« Régénérer » confirmé appelle bien l\'IA', page.nbAppelsSw(), (n) => n === 1);
+    check('le nouveau brouillon sera conservé pour ce fil', page.dernierMessageSw(),
+      (m) => m.cacheThreadId === '9001' && m.depuisFil === true);
+
+    const adapte = monterPageFil({ stockageLocal: { brouillon_cache_9001: { titre: 'T', texte: 'Prêt.', creeLe: Date.now() } } });
+    adapte.ctx.initTracker();
+    await adapte.ctx.declencherGenerationBrouillon({ modeleBase: 'Mon modèle' });
+    check('« Adapter avec l\'IA » reste une demande à part', adapte.nbAppelsSw(), (n) => n === 1);
+    check('et ne remplace pas le brouillon du fil', adapte.dernierMessageSw().cacheThreadId, (v) => !v);
+  }
+
   console.log('\n' + (fails === 0 ? 'Tous les tests passent.' : fails + ' test(s) en échec.'));
   process.exit(fails ? 1 : 0);
 })();

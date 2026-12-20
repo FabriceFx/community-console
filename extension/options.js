@@ -39,6 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const peDisplayNameInput = document.getElementById('peDisplayName');
   const callDelayInput = document.getElementById('callDelayMs');
+  const autoRefreshInput = document.getElementById('autoRefreshMinutes');
   const shortcutsEnabledInput = document.getElementById('shortcutsEnabled');
   const clearCacheBtn = document.getElementById('clearCacheBtn');
   const cacheStatus = document.getElementById('cacheStatus');
@@ -191,6 +192,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     'closingFormulaEn',
     'peDisplayName',
     'callDelayMs',
+    'autoRefreshMinutes',
     'shortcutsEnabled'
   ], (cfg) => {
     const c = cfg || {};
@@ -218,6 +220,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (c.peDisplayName) peDisplayNameInput.value = c.peDisplayName;
     callDelayInput.value = typeof c.callDelayMs === 'number' ? c.callDelayMs : libModeles.PAUSE_APPELS_DEFAUT_MS;
+    autoRefreshInput.value = typeof c.autoRefreshMinutes === 'number' ? c.autoRefreshMinutes : libModeles.ACTUALISATION_DEFAUT_MIN;
     shortcutsEnabledInput.checked = c.shortcutsEnabled !== false;
 
     // Si la signature a été synchronisée depuis un autre poste via sync mais pas encore en local
@@ -367,6 +370,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const modelesValides = collecterModelesSaisis();
       const pause = Math.max(500, Math.min(30000, parseInt(callDelayInput.value, 10) || libModeles.PAUSE_APPELS_DEFAUT_MS));
       callDelayInput.value = String(pause);
+      // 0 est un choix (« jamais »), pas une absence : seule une saisie illisible rend le défaut
+      const minutesSaisies = parseInt(autoRefreshInput.value, 10);
+      const actualisation = Number.isNaN(minutesSaisies)
+        ? libModeles.ACTUALISATION_DEFAUT_MIN
+        : Math.max(0, Math.min(240, minutesSaisies));
+      autoRefreshInput.value = String(actualisation);
 
       const signatureVal = peSignatureInput ? peSignatureInput.value.trim() : '';
       const formuleFrVal = closingFormulaFrInput ? closingFormulaFrInput.value.trim() : libModeles.FORMULES_POLITESSE_DEFAUT.fr;
@@ -386,6 +395,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           closingFormulaEn: formuleEnVal,
           peDisplayName: peDisplayNameInput.value.trim(),
           callDelayMs: pause,
+          autoRefreshMinutes: actualisation,
           shortcutsEnabled: shortcutsEnabledInput.checked
         }, () => {
           if (chrome.runtime && chrome.runtime.lastError) {

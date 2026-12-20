@@ -4,6 +4,8 @@ Toutes les modifications notables apportées à ce projet sont documentées dans
 
 ## [Non publié]
 
+- **Un brouillon disponible n'est plus régénéré** : le fil propose de l'insérer sans nouvel appel à l'IA, et « Régénérer » n'apparaît qu'ensuite. Les brouillons générés dans un fil sont désormais conservés 48 h, y compris si l'on change de fil avant la fin.
+- **Actualisation automatique de la page du forum** : toutes les 10 minutes par défaut, réglable dans les options (0 pour désactiver). Elle attend 2 minutes sans activité et n'a jamais lieu pendant un traitement ou tant que l'éditeur contient du texte.
 - **Boutons renommés selon leur rôle** : « Brouillon » devient **« ⚡ Brouillon rapide »** (IA en direct, sans recherche) et « Proposer une réponse » devient **« 🔎 Réponse avec sources »** (recherche et contrôle des liens, via la WebApp). Une infobulle explique chacun.
 - **Page ouverte avant une mise à jour de l'extension (`extension/content.js`)** : les boutons invitent à recharger la page, au lieu d'afficher « Extension context invalidated » ou de réclamer des réglages déjà enregistrés.
 

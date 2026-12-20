@@ -349,6 +349,20 @@ const reponseJson = (statut, obj) => ({
       (gemini.match(/\$\{CONSIGNE_LECTURE_INTERNE\}/g) || []).length, (n) => n === 2);
   }
 
+  console.log('\n9. Brouillon demandé depuis un fil : conservé, sans devenir annulable par « Arrêter »');
+  {
+    let repondre;
+    const sw = creerServiceWorker({ geminiApiKey: 'AIzaCleValide123456789' }, () => new Promise((resolve) => {
+      repondre = () => resolve(reponseJson(200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Bonjour, voici.' }] } }] }));
+    }));
+    const p = sw.envoyer({ action: 'genererBrouillon', cacheThreadId: '66', depuisFil: true, thread: { titre: 'T', corps: 'Q' } }, 7);
+    await new Promise((r) => setTimeout(r, 10));
+    check('« Arrêter » ne le coupe pas', (await sw.envoyer({ action: 'annulerPreGeneration' }, 7)).cancelledCount, (n) => n === 0);
+    repondre();
+    await p;
+    check('conservé comme lu en entier', sw.local.brouillon_cache_66, (e) => !!e && e.extraitSeul === false);
+  }
+
   console.log('\n' + (fails === 0 ? 'Tous les tests passent.' : fails + ' test(s) en échec.'));
   process.exit(fails ? 1 : 0);
 })();

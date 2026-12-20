@@ -246,6 +246,7 @@ async function enregistrerBrouillonCache(idFil, donnees) {
       titre: String(donnees.titre || ''),
       provider: String(donnees.provider || ''),
       model: String(donnees.model || ''),
+      extraitSeul: donnees.extraitSeul !== false,
       creeLe: typeof donnees.creeLe === 'number' ? donnees.creeLe : Date.now()
     }
   });
@@ -715,7 +716,7 @@ async function traiterGenerationBrouillon(request, sender) {
       delaiMs: request.timeoutMs,
       // Le préfixe distingue la pré-génération, que « Arrêter » peut interrompre, d'un
       // brouillon demandé depuis un fil ; l'onglet évite de couper le travail d'un autre.
-      cleAnnulation: (request.cacheThreadId ? 'pregen_' : 'brouillon_') + idOnglet
+      cleAnnulation: (request.cacheThreadId && !request.depuisFil ? 'pregen_' : 'brouillon_') + idOnglet
     });
 
     const signeur = (typeof globalThis !== 'undefined' && globalThis.PE_MODELES && typeof globalThis.PE_MODELES.apposerClotureEtSignature === 'function')
@@ -745,6 +746,7 @@ async function traiterGenerationBrouillon(request, sender) {
       await enregistrerBrouillonCache(request.cacheThreadId, {
         texte: brouillon,
         titre: donneesFil.titre || '',
+        extraitSeul: !request.depuisFil,
         provider: config.fournisseur,
         model: config.modele
       });

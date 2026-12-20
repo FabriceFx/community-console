@@ -1912,6 +1912,14 @@ async function declencherGenerationBrouillon(options) {
   const btn = document.getElementById('pe-draft-btn');
   const filDemande = idFilAffiche();
 
+  // Un brouillon existe déjà pour ce fil : l'insérer plutôt que rappeler l'IA. Une fois
+  // inséré, le bouton devient « Régénérer » et le clic vaut alors demande explicite.
+  if (!opts.modeleBase && !brouillonDejaInsereSurCeFil) {
+    const existant = await lireCacheLocalFil(filDemande);
+    if (idFilAffiche() !== filDemande) return false;
+    if (existant) return insererBrouillonPrepare(existant);
+  }
+
   // Si un texte figure déjà dans l'éditeur ouvert, confirmer AVANT de consommer un appel API
   const editeurExistant = trouverEditeurReponse();
   let remplacementDejaConfirme = false;
@@ -1943,6 +1951,10 @@ async function declencherGenerationBrouillon(options) {
 
     const reponse = await sendMessage({
       action: 'genererBrouillon',
+      // Conservé 48 h, il survit à l'actualisation de la page. Pas un modèle adapté : ce
+      // serait remplacer le brouillon du fil par une réponse type choisie ponctuellement.
+      cacheThreadId: opts.modeleBase ? '' : filDemande,
+      depuisFil: true,
       thread: contexte
     });
 
@@ -1956,7 +1968,7 @@ async function declencherGenerationBrouillon(options) {
 
     if (idFilAffiche() !== filDemande) {
       afficherNotificationDiscrete(
-        libelleUi('warnThreadChanged', "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré."),
+        libelleUi('warnThreadChanged', "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré, il vous attend sur le fil d'origine."),
         'alerte'
       );
       return false;
@@ -2217,6 +2229,25 @@ function lireCacheLocalFil(idFil) {
 }
 
 /**
+ * Insère un brouillon déjà disponible, sans appel IA, puis propose « Régénérer ».
+ * @param {{texte: string}} entree Le brouillon en cache
+ * @returns {Promise<boolean>}
+ */
+async function insererBrouillonPrepare(entree) {
+  const resultat = await insererBrouillonEditeur(entree.texte, { modeConfirmation: 'remplacer' });
+  if (!resultat.insere) return false;
+
+  const btnCache = document.getElementById('pe-insert-cached-btn');
+  if (btnCache) btnCache.remove();
+  const btnBrouillon = document.getElementById('pe-draft-btn');
+  if (btnBrouillon) {
+    btnBrouillon.hidden = false;
+    btnBrouillon.textContent = '✨ ' + libelleUi('btnDraftRegenerate', 'Régénérer');
+  }
+  return true;
+}
+
+/**
  * Vérifie dans le cache local si un brouillon préparé existe pour le fil courant et,
  * le cas échéant, insère le bouton « Insérer le brouillon préparé » dans la barre d'outils (F5).
  *
@@ -2233,7 +2264,7 @@ async function proposerBrouillonPrepareSiDisponible(barre, btnReference) {
     if (!idFil) return;
 
     const entree = await lireCacheLocalFil(idFil);
-    if (!entree || !entree.texte || filDejaRepondu) return;
+    if (!entree || !entree.texte || filDejaRepondu || brouillonDejaInsereSurCeFil || generationBrouillonEnCours) return;
     if (document.getElementById('pe-insert-cached-btn')) return;
     if (!barre._parent && !barre.parentNode) return;
 
@@ -2241,15 +2272,12 @@ async function proposerBrouillonPrepareSiDisponible(barre, btnReference) {
     btnCache.id = 'pe-insert-cached-btn';
     btnCache.type = 'button';
     btnCache.className = 'pe-btn-action pe-btn-cache-pret';
-    btnCache.title = libelleUi('preparedFromExcerpt', "Préparé depuis la liste, d'après le titre et l'extrait seulement. « Brouillon rapide » lit la question entière.");
+    if (entree.extraitSeul !== false) btnCache.title = libelleUi('preparedFromExcerpt', "Préparé depuis la liste, d'après le titre et l'extrait seulement. Une fois inséré, « Régénérer » lit la question entière.");
     btnCache.textContent = '⚡ ' + libelleUi('btnInsertPrepared', 'Insérer le brouillon préparé');
 
-    btnCache.addEventListener('click', async () => {
-      const resultat = await insererBrouillonEditeur(entree.texte, { modeConfirmation: 'remplacer' });
-      if (resultat.insere && btnReference) {
-        btnReference.textContent = '✨ ' + libelleUi('btnDraftRegenerate', 'Régénérer');
-      }
-    });
+    btnCache.addEventListener('click', () => insererBrouillonPrepare(entree));
+    // Proposer les deux laisserait relancer l'IA pour un brouillon qui existe déjà
+    if (btnReference) btnReference.hidden = true;
 
     if (typeof barre.insertBefore === 'function' && btnReference) {
       barre.insertBefore(btnCache, btnReference);
@@ -2906,6 +2934,83 @@ function creerBoutonPrincipal() {
   });
 
   obtenirDock().appendChild(btn);
+}
+
+// ============================================================================
+// Actualisation périodique de la page
+// ============================================================================
+
+const INACTIVITE_AVANT_ACTUALISATION_MS = 2 * 60 * 1000;
+const CADENCE_VERIFICATION_ACTUALISATION_MS = 30 * 1000;
+
+// Le réglage est gardé en mémoire : après une mise à jour de l'extension, le stockage
+// n'est plus lisible, alors que c'est le moment où actualiser est le plus utile.
+const etatActualisation = { minutes: 0, ouverteLe: Date.now(), activiteLe: Date.now() };
+
+/**
+ * Relit l'intervalle d'actualisation choisi dans les options.
+ * @returns {Promise<void>}
+ */
+async function chargerReglageActualisation() {
+  const { autoRefreshMinutes } = await getStorage(['autoRefreshMinutes']);
+  etatActualisation.minutes = typeof autoRefreshMinutes === 'number'
+    ? autoRefreshMinutes
+    : globalThis.PE_MODELES.ACTUALISATION_DEFAUT_MIN;
+}
+
+/**
+ * Indique si actualiser maintenant couperait un traitement ou ferait perdre un texte.
+ * @returns {boolean}
+ */
+function traitementOuSaisieEnCours() {
+  if (generationBrouillonEnCours || preGenerationEnCours) return true;
+
+  // Les boutons passant par la WebApp sont désactivés le temps de leur traitement
+  if (['pe-tracker-btn', 'pe-followup-btn'].some((id) => (document.getElementById(id) || {}).disabled)) return true;
+  if (document.getElementById('pe-confirm-overwrite')) return true;
+
+  const menu = document.getElementById('pe-templates-menu');
+  if (menu && !menu.hidden) return true;
+
+  // Tout champ rédactionnel compte, visible ou non. Le champ de recherche est laissé de
+  // côté : rempli en permanence sur une liste filtrée, il bloquerait toute actualisation.
+  const editeur = trouverEditeurReponse();
+  return Array.from(document.querySelectorAll('[contenteditable="true"], textarea'))
+    .concat(editeur ? [editeur] : [])
+    .some((champ) => lireTexteEditeur(champ).length > 0);
+}
+
+/**
+ * Actualise la page si l'intervalle est écoulé, ou si l'extension a été mise à jour, et
+ * seulement au repos. Sinon rien n'est perdu : la vérification suivante réessaiera.
+ * @param {number} maintenant
+ * @returns {boolean} true si l'actualisation est lancée
+ */
+function actualiserSiPossible(maintenant) {
+  if (!(etatActualisation.minutes > 0)) return false;
+
+  const pagePerimee = !!idExtensionAuChargement && !(chrome.runtime && chrome.runtime.id);
+  const echue = maintenant - etatActualisation.ouverteLe >= etatActualisation.minutes * 60 * 1000;
+  if (!echue && !pagePerimee) return false;
+  if (maintenant - etatActualisation.activiteLe < INACTIVITE_AVANT_ACTUALISATION_MS) return false;
+  if (traitementOuSaisieEnCours()) return false;
+
+  window.location.reload();
+  return true;
+}
+
+if (globalThis.PE_MODELES && typeof setInterval === 'function') {
+  chargerReglageActualisation();
+  if (chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changements) => {
+      if (changements.autoRefreshMinutes) chargerReglageActualisation();
+    });
+  }
+  // En capture : la Console interrompt la propagation de certains événements
+  ['keydown', 'pointerdown', 'pointermove', 'wheel', 'scroll'].forEach((type) => {
+    document.addEventListener(type, () => { etatActualisation.activiteLe = Date.now(); }, { capture: true, passive: true });
+  });
+  setInterval(() => actualiserSiPossible(Date.now()), CADENCE_VERIFICATION_ACTUALISATION_MS);
 }
 
 /**

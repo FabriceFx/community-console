@@ -131,6 +131,12 @@
           </div>
         </div>
 
+        <div class="field">
+          <label for="autoRefreshMinutes" data-i18n="optAutoRefreshLabel">Actualiser la page du forum toutes les (minutes, 0 = jamais)</label>
+          <input type="number" id="autoRefreshMinutes" min="0" max="240" step="1" value="10">
+          <p class="hint" data-i18n="optAutoRefreshHint">Seulement après 2 minutes sans activité. Jamais pendant une génération, ni si un texte est en cours dans l'éditeur.</p>
+        </div>
+
         <div class="switch-row">
           <input type="checkbox" id="shortcutsEnabled" checked>
           <label for="shortcutsEnabled">Activer les raccourcis clavier des réponses types (ex. Alt+1 à Alt+6)</label>

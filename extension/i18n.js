@@ -69,9 +69,11 @@
       errTruncated: "Brouillon incomplet : le modèle a atteint sa limite de longueur. Rien n'a été inséré, relancez la génération.",
       errInternalLeak: "Brouillon écarté : l'IA y disait au demandeur que son message était incomplet. Relancez « Brouillon rapide » depuis le fil.",
       warnReloadPage: "L'extension a été mise à jour : rechargez cette page (copiez d'abord votre texte en cours, s'il y en a un).",
-      warnThreadChanged: "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré.",
+      optAutoRefreshLabel: "Actualiser la page du forum toutes les (minutes, 0 = jamais)",
+      optAutoRefreshHint: "Seulement après 2 minutes sans activité. Jamais pendant une génération, ni si un texte est en cours dans l'éditeur.",
+      warnThreadChanged: "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré, il vous attend sur le fil d'origine.",
       confirmTitleOnly: "Le texte de la question n'a pas pu être lu sur cette page.\n\nGénérer quand même un brouillon à partir du seul titre ?",
-      preparedFromExcerpt: "Préparé depuis la liste, d'après le titre et l'extrait seulement. « Brouillon rapide » lit la question entière.",
+      preparedFromExcerpt: "Préparé depuis la liste, d'après le titre et l'extrait seulement. Une fois inséré, « Régénérer » lit la question entière.",
       pregenNoExcerpt: "sans extrait lisible"
     },
     en: {
@@ -136,9 +138,11 @@
       errTruncated: "Incomplete draft: the model hit its length limit. Nothing was inserted, please generate again.",
       errInternalLeak: "Draft discarded: the AI told the author their message was incomplete. Run “Quick draft” again from the thread.",
       warnReloadPage: "The extension was updated: reload this page (copy any text in progress first).",
-      warnThreadChanged: "You switched threads during generation: the draft was not inserted.",
+      optAutoRefreshLabel: "Refresh the forum page every (minutes, 0 = never)",
+      optAutoRefreshHint: "Only after 2 minutes without activity. Never during a generation, or while the editor contains text.",
+      warnThreadChanged: "You switched threads during generation: the draft was not inserted; it is waiting on the original thread.",
       confirmTitleOnly: "The question text could not be read on this page.\n\nGenerate a draft from the title only?",
-      preparedFromExcerpt: "Prepared from the list, using only the title and excerpt. “Quick draft” reads the full question.",
+      preparedFromExcerpt: "Prepared from the list, using only the title and excerpt. Once inserted, “Regenerate” reads the full question.",
       pregenNoExcerpt: "without a readable excerpt"
     }
   };
