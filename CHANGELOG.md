@@ -4,6 +4,8 @@ Toutes les modifications notables apportées à ce projet sont documentées dans
 
 ## [Non publié]
 
+- **« Préparer les brouillons » lit enfin la question entière** : l'IA ne recevait que le titre, les noms d'icônes de la ligne étant pris pour un extrait. Chaque ligne est désormais dépliée, lue, puis repliée. Une question sans texte lisible est ignorée, et les brouillons préparés auparavant depuis la liste sont écartés.
+- **Règle anti-publication (`extension/selecteurs.js`)** : la flèche qui déplie une ligne rejoint « Répondre » parmi les seuls éléments de Google que l'extension peut actionner. Étoile, case à cocher et tout autre bouton restent bloqués.
 - **Pastille « ✓ brouillon prêt » à côté du titre de la question** : elle s'affichait entre deux lignes de la liste, et parfois dans le panneau de notifications. Elle ne reste plus sur une ligne que la Console réemploie pour un autre fil.
 - **« ⚡ Préparer les brouillons » toujours au même endroit** : la barre reste en bas à droite de l'écran, comme les boutons d'un fil. Insérée dans la liste de Google, elle changeait de place selon la page. Elle n'apparaît plus sur les profils.
 - **Veille des questions sans réponse** : après chaque actualisation de la liste, celles que vous n'avez pas encore vues sont comptées dans la barre et le titre de l'onglet, et repérées dans la liste. Les fils déjà répondus, verrouillés, guides et vidéos sont écartés.

@@ -26,7 +26,8 @@
       'textarea'
     ],
 
-    // Seul bouton Google que l'extension est autorisée à actionner (ouverture de l'éditeur)
+    // Ouverture de l'éditeur : avec `flecheLigne`, seul élément de Google que l'extension
+    // est autorisée à actionner
     boutonRepondre: [
       'button[aria-label*="Répondre"]',
       'button[aria-label*="Reply"]',
@@ -87,11 +88,19 @@
     // Liste des fils (F5 – Pré-génération depuis les résultats « Aucune réponse »)
     liensFilListe: 'a[href*="/thread/"]',
 
-    // Panneaux superposés (notifications…) : ils citent des fils sans être la liste
-    horsListeFils: '[role="dialog"], ec-notification-card-content',
+    // Ce qui cite des fils sans être la liste : panneaux superposés (notifications…) et
+    // texte d'une question dépliée
+    horsListeFils: '[role="dialog"], ec-notification-card-content, ec-safe-html',
 
     // Zone du titre dans une ligne, où la Console pose ses propres badges
     zoneTitreLigne: '.title',
+    titreLigne: '.title-text',
+
+    // Le texte de la question n'existe dans la page que lorsque sa ligne est dépliée
+    ligneFil: '[role="listitem"]',
+    boutonDeplierLigne: '.expand-button',
+    ligneDepliee: '.expanded',
+    corpsLigneDepliee: 'ec-safe-html.body',
 
     lignesFilListe: [
       '[role="listitem"]',
@@ -184,12 +193,36 @@
     return true;
   }
 
+  /**
+   * Déplie ou replie une ligne de la liste, seule façon d'y lire la question. L'action
+   * reste dans la page : elle n'envoie rien et ne marque pas le fil comme lu.
+   *
+   * Reconnaît la flèche à ce qu'elle est, et non à ce qu'elle n'est pas : l'étoile et la
+   * case à cocher voisines n'ont pas de libellé que le motif d'interdiction attraperait.
+   *
+   * @param {HTMLElement} icone L'icône de la flèche
+   * @returns {boolean} true si le clic a été effectué
+   */
+  function cliquerFlecheLigneSeulement(icone) {
+    const estLaFleche = !!icone &&
+      String(icone.textContent || '').trim() === 'expand_more' &&
+      !!icone.closest(SELECTEURS.boutonDeplierLigne) &&
+      !!icone.closest(SELECTEURS.ligneFil) &&
+      !icone.closest('a, [role="checkbox"]');
+    if (!estLaFleche) {
+      throw new Error("Action bloquée par la règle anti-publication : seule la flèche qui déplie une ligne est autorisée.");
+    }
+    icone.click();
+    return true;
+  }
+
   racine.PE_SELECTEURS = {
     SELECTEURS: SELECTEURS,
     MOTIF_ACTION_INTERDITE: MOTIF_ACTION_INTERDITE,
     MOTIF_OUVERTURE_EDITEUR: MOTIF_OUVERTURE_EDITEUR,
     estActionPubliqueInterdite: estActionPubliqueInterdite,
     estOuvertureEditeurAutorisee: estOuvertureEditeurAutorisee,
-    cliquerOuvertureEditeurSeulement: cliquerOuvertureEditeurSeulement
+    cliquerOuvertureEditeurSeulement: cliquerOuvertureEditeurSeulement,
+    cliquerFlecheLigneSeulement: cliquerFlecheLigneSeulement
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

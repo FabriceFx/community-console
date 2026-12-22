@@ -641,7 +641,7 @@ function monterPageFil(options) {
 
   console.log('\n11. Fil auquel vous avez déjà répondu : plus aucune mention de brouillon');
   {
-    const cache = { texte: 'Brouillon préparé.', creeLe: Date.now() };
+    const cache = { texte: 'Brouillon préparé.', extraitSeul: false, creeLe: Date.now() };
     const question = { author: 'Sophie Martin', text: 'Ma question', isOriginalPoster: true };
     const ouvrir = async (messages, nom) => {
       const page = monterPageFil({ stockageLocal: { peDisplayName: nom, brouillon_cache_9001: cache } });
@@ -701,7 +701,7 @@ function monterPageFil(options) {
   console.log('\n13. Brouillon déjà en cache évoquant un message mal affiché : jamais proposé');
   {
     const page = monterPageFil({ stockageLocal: { brouillon_cache_9001: {
-      titre: 'Compte bloqué', creeLe: Date.now(), texte: 'Bonjour,\n\nLe corps de votre message ne s\'affiche pas complètement.'
+      titre: 'Compte bloqué', extraitSeul: false, creeLe: Date.now(), texte: 'Bonjour,\n\nLe corps de votre message ne s\'affiche pas complètement.'
     } } });
     page.ctx.initTracker();
     await new Promise((r) => setTimeout(r, 10));
@@ -788,7 +788,7 @@ function monterPageFil(options) {
   console.log('\n16. Brouillon déjà disponible : réutilisé, jamais régénéré sans demande explicite');
   {
     const page = monterPageFil({ stockageLocal: { brouillon_cache_9001: {
-      titre: 'T', texte: 'Bonjour Sophie,\n\nBrouillon déjà prêt.', creeLe: Date.now()
+      titre: 'T', extraitSeul: false, texte: 'Bonjour Sophie,\n\nBrouillon déjà prêt.', creeLe: Date.now()
     } } });
     page.ctx.initTracker();
     await new Promise((r) => setTimeout(r, 10));
@@ -812,7 +812,7 @@ function monterPageFil(options) {
     check('le nouveau brouillon sera conservé pour ce fil', page.dernierMessageSw(),
       (m) => m.cacheThreadId === '9001' && m.depuisFil === true);
 
-    const adapte = monterPageFil({ stockageLocal: { brouillon_cache_9001: { titre: 'T', texte: 'Prêt.', creeLe: Date.now() } } });
+    const adapte = monterPageFil({ stockageLocal: { brouillon_cache_9001: { titre: 'T', extraitSeul: false, texte: 'Prêt.', creeLe: Date.now() } } });
     adapte.ctx.initTracker();
     await adapte.ctx.declencherGenerationBrouillon({ modeleBase: 'Mon modèle' });
     check('« Adapter avec l\'IA » reste une demande à part', adapte.nbAppelsSw(), (n) => n === 1);

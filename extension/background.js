@@ -746,7 +746,7 @@ async function traiterGenerationBrouillon(request, sender) {
       await enregistrerBrouillonCache(request.cacheThreadId, {
         texte: brouillon,
         titre: donneesFil.titre || '',
-        extraitSeul: !request.depuisFil,
+        extraitSeul: !!donneesFil.extraitSeul,
         provider: config.fournisseur,
         model: config.modele
       });

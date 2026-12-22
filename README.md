@@ -114,7 +114,7 @@ Une mise à jour qui ajoute une portée OAuth (c'est le cas de la v1.14.0, avec 
 ---
 
 ### 💡 Utilisation
-1. **Depuis la liste des fils (« Aucune réponse »)** : cliquez sur **« ⚡ Préparer les brouillons »** pour pré-générer séquentiellement les brouillons des questions ouvertes visibles (en ignorant automatiquement les guides, vidéos, fils verrouillés et fils déjà répondus par un expert). Une pastille **« ✓ brouillon prêt »** s'affiche sur chaque ligne prête.
+1. **Depuis la liste des fils (« Aucune réponse »)** : cliquez sur **« ⚡ Préparer les brouillons »** pour pré-générer séquentiellement les brouillons des questions ouvertes visibles (en ignorant automatiquement les guides, vidéos, fils verrouillés et fils déjà répondus par un expert). Chaque ligne est dépliée un instant pour lire la question entière, puis repliée ; un fil non lu le reste. Une pastille **« ✓ brouillon prêt »** s'affiche sur chaque ligne prête.
 2. **Dans un fil** : cliquez sur **« ⚡ Insérer le brouillon préparé »** (instantané, sans appel réseau) ou sur **« ⚡ Brouillon rapide »** (ou choisissez l'une des **« 📋 Réponses types »** / `Alt+1` à `Alt+6`).
 3. L'extension ouvre l'éditeur via **Répondre** et y dépose le texte. **Rien n'est jamais publié automatiquement** : la relecture et le clic sur **Publier** restent exclusivement les vôtres.
 
@@ -132,7 +132,7 @@ Une mise à jour qui ajoute une portée OAuth (c'est le cas de la v1.14.0, avec 
 5. Les clés API sont stockées exclusivement dans `chrome.storage.local` (jamais synchronisées dans le cloud, jamais journalisées). Les modèles de réponses types sont stockés dans `chrome.storage.sync` et exportables/importables en JSON.
 
 #### 2. Garanties et limites
-- **Zéro action publique automatique** : l'extension s'interdit tout clic sur *Publier*, *Envoyer*, *Voter*, *Recommander* ou *Marquer comme réponse*. La barrière `PE_SELECTEURS.cliquerOuvertureEditeurSeulement` dans `extension/selecteurs.js` bloque structurellement toute action autre que l'ouverture locale de l'éditeur (*Répondre*).
+- **Zéro action publique automatique** : l'extension s'interdit tout clic sur *Publier*, *Envoyer*, *Voter*, *Recommander* ou *Marquer comme réponse*. La barrière `PE_SELECTEURS.cliquerOuvertureEditeurSeulement` dans `extension/selecteurs.js` bloque structurellement toute action autre que l'ouverture locale de l'éditeur (*Répondre*). Une seule exception, `cliquerFlecheLigneSeulement` : la flèche qui déplie une ligne de la liste, pour y lire la question. Elle n'envoie rien à Google.
 - **Protection du texte en cours** : si l'éditeur contient déjà du texte tapé à la main ou un précédent brouillon, une confirmation explicite est toujours demandée avant tout remplacement.
 - **Fils où vous avez déjà répondu** : le bouton **« ⚡ Brouillon rapide »**, le brouillon préparé et la pastille **« ✓ brouillon prêt »** disparaissent. Cela suppose votre **nom d'affichage** renseigné. La liste n'indique pas qui a répondu : un fil n'y est reconnu qu'après avoir été ouvert une fois (mémoire de 90 jours, sur cet ordinateur).
 - **Pré-génération depuis la liste** : seuls le titre et l'extrait visibles sur la ligne sont transmis à l'IA, pas la question entière ni les réponses déjà publiées. Un brouillon préparé est donc moins précis que celui du bouton **« ⚡ Brouillon rapide »**, qui lit tout le fil. Une ligne sans extrait lisible n'est pas préparée.

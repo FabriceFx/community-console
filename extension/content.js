@@ -2228,7 +2228,9 @@ function lireCacheLocalFil(idFil) {
         const age = Date.now() - (typeof entree.creeLe === 'number' ? entree.creeLe : 0);
         // Brouillons préparés avant ce contrôle : ils ne doivent pas resurgir pendant 48 h
         const aEcarter = globalThis.PE_MODELES && globalThis.PE_MODELES.evoqueLectureIncomplete(entree.texte, entree.titre);
-        if (!entree.creeLe || age >= ttl || aEcarter) {
+        // Marque des brouillons préparés depuis la liste d'après le seul titre
+        const sansQuestion = entree.extraitSeul !== false;
+        if (!entree.creeLe || age >= ttl || aEcarter || sansQuestion) {
           if (typeof chrome.storage.local.remove === 'function') {
             chrome.storage.local.remove([cle], () => resolve(null));
           } else {
@@ -2288,7 +2290,6 @@ async function proposerBrouillonPrepareSiDisponible(barre, btnReference) {
     btnCache.id = 'pe-insert-cached-btn';
     btnCache.type = 'button';
     btnCache.className = 'pe-btn-action pe-btn-cache-pret';
-    if (entree.extraitSeul !== false) btnCache.title = libelleUi('preparedFromExcerpt', "Préparé depuis la liste, d'après le titre et l'extrait seulement. Une fois inséré, « Régénérer » lit la question entière.");
     btnCache.textContent = '⚡ ' + libelleUi('btnInsertPrepared', 'Insérer le brouillon préparé');
 
     btnCache.addEventListener('click', () => insererBrouillonPrepare(entree));
@@ -2377,7 +2378,7 @@ function lireIndicesAttributsLigne(ligne) {
  * Extrait tous les fils visibles sur une page de liste de la Console, accompagnés
  * de leur verdict d'éligibilité pour la pré-génération (F5 & §8.8).
  *
- * @returns {Array<{id: string, url: string, titre: string, apercu: string, texteLigne: string, ligne: HTMLElement, exclusion: {exclu: boolean, raison: string}}>}
+ * @returns {Array<{id: string, url: string, titre: string, texteLigne: string, ligne: HTMLElement, exclusion: {exclu: boolean, raison: string}}>}
  */
 function extraireFilsVisiblesDeLaListe() {
   const selecteurLiens = (typeof globalThis !== 'undefined' && globalThis.PE_SELECTEURS && globalThis.PE_SELECTEURS.SELECTEURS.liensFilListe)
@@ -2414,7 +2415,9 @@ function extraireFilsVisiblesDeLaListe() {
     // Notre pastille est dans le lien : sans ce retrait, son texte passerait pour le titre
     const pastille = lien.querySelector('.pe-pastille-pret');
     const sansPastille = (t) => String(t || '').replace(pastille ? pastille.textContent : '', '').trim();
-    const titre = sansPastille(lien.innerText || lien.textContent);
+    // Le lien couvre toute la ligne : date, forum et compteurs passeraient pour le titre
+    const zoneTitre = lien.querySelector(globalThis.PE_SELECTEURS.SELECTEURS.titreLigne) || lien;
+    const titre = sansPastille(zoneTitre.innerText || zoneTitre.textContent);
     const texteLigne = sansPastille(ligne && (ligne.innerText || ligne.textContent)) || titre;
     const attributs = lireIndicesAttributsLigne(ligne);
 
@@ -2425,14 +2428,10 @@ function extraireFilsVisiblesDeLaListe() {
       attributs: attributs
     });
 
-    // Sans auteur, dates ni compteurs : réduits à eux, il n'y a pas d'extrait de la question
-    const apercu = nettoyerCorpsMessage(retirerTitreDuCorps(texteLigne.replace(titre, () => ''), titre), '');
-
     fils.push({
       id: id,
       url: href.startsWith('http') ? href : ('https://support.google.com' + (href.startsWith('/') ? '' : '/') + href),
       titre: titre,
-      apercu: apercu,
       texteLigne: texteLigne,
       ligne: ligne,
       lien: lien,
@@ -2549,6 +2548,49 @@ function demanderArretPreGeneration() {
   }
 }
 
+const DELAI_DEPLIAGE_LIGNE_MS = 3000;
+
+/**
+ * Lit le texte d'une question depuis la liste, en dépliant sa ligne le temps de la lecture.
+ * La ligne est cherchée à cet instant : entre deux générations, la liste a pu être réaffichée.
+ *
+ * @param {string} idFil
+ * @returns {Promise<string>} Le texte de la question, ou '' s'il est introuvable
+ */
+async function lireQuestionDepuisListe(idFil) {
+  const { SELECTEURS, cliquerFlecheLigneSeulement } = globalThis.PE_SELECTEURS;
+  const fil = extraireFilsVisiblesDeLaListe().find((f) => f.id === idFil);
+  const ligne = fil && fil.lien.closest(SELECTEURS.ligneFil);
+  const bouton = ligne && ligne.querySelector(SELECTEURS.boutonDeplierLigne);
+  const icone = bouton && bouton.querySelector('i');
+  if (!icone) return '';
+
+  const estDepliee = () => !!ligne.querySelector(SELECTEURS.ligneDepliee);
+  const lireCorps = () => {
+    const corps = ligne.querySelector(SELECTEURS.corpsLigneDepliee);
+    return corps ? String(corps.innerText || '').trim() : '';
+  };
+
+  const deplieeAuDepart = estDepliee();
+  let texte = lireCorps();
+  try {
+    if (!deplieeAuDepart) cliquerFlecheLigneSeulement(icone);
+    const limite = Date.now() + DELAI_DEPLIAGE_LIGNE_MS;
+    while (!texte && Date.now() < limite && !arretPreGenerationDemande) {
+      await new Promise((r) => setTimeout(r, 25));
+      texte = lireCorps();
+    }
+    if (!deplieeAuDepart && estDepliee()) cliquerFlecheLigneSeulement(icone);
+  } catch (e) {
+    console.warn('Lecture de la question impossible :', e.message);
+    return '';
+  }
+
+  // Ligne réemployée pour un autre fil pendant l'attente : ce texte n'est pas le bon
+  const idActuel = globalThis.PE_MODELES.extraireIdFilUrl(fil.lien.getAttribute('href') || '');
+  return idActuel === idFil ? texte.slice(0, MAX_CONTENT) : '';
+}
+
 /**
  * Exécute séquentiellement la pré-génération des brouillons pour les fils éligibles visibles
  * sur la liste, avec pause configurable entre les appels et pastille par ligne (F5).
@@ -2573,20 +2615,14 @@ async function executerPreGenerationListe() {
   const ensembleCache = {};
   dejaEnCache.forEach((id) => { ensembleCache[String(id)] = true; });
 
-  // Un brouillon tiré du seul titre répondrait à côté : la ligne est laissée de côté
-  const aGenerer = eligibles.filter((f) => !ensembleCache[f.id] && f.apercu);
-  const sansExtrait = eligibles.filter((f) => !ensembleCache[f.id] && !f.apercu).length;
-
-  ignores += sansExtrait;
-  const mentionSansExtrait = sansExtrait
-    ? ' — ' + sansExtrait + ' ' + libelleUi('pregenNoExcerpt', 'sans extrait lisible')
-    : '';
+  const aGenerer = eligibles.filter((f) => !ensembleCache[f.id]);
+  let sansTexte = 0;
 
   if (aGenerer.length === 0) {
     if (statut) {
       statut.className = 'pe-statut-liste';
       statut.textContent = dejaEnCache.length + ' ' + libelleUi('badgeDraftReady', 'brouillon prêt') +
-        (ignores > 0 ? ' (' + ignores + ' ignoré(s))' : '') + mentionSansExtrait;
+        (ignores > 0 ? ' (' + ignores + ' ignoré(s))' : '');
     }
     return { generes: 0, dejaPrets: dejaEnCache.length, ignores: ignores };
   }
@@ -2621,14 +2657,25 @@ async function executerPreGenerationListe() {
         statut.textContent = (i + 1) + ' / ' + aGenerer.length + ' — ' + fil.titre.slice(0, 48);
       }
 
-      const langue = detecterLangueQuestion(fil.titre + '\n' + fil.apercu);
+      const question = await lireQuestionDepuisListe(fil.id);
+      if (arretPreGenerationDemande) {
+        interrompuParUtilisateur = true;
+        break;
+      }
+      // Un brouillon tiré du seul titre répondrait à côté : la ligne est laissée de côté
+      if (!question) {
+        sansTexte++;
+        ignores++;
+        continue;
+      }
+
+      const langue = detecterLangueQuestion(fil.titre + '\n' + question);
       const rep = await sendMessage({
         action: 'genererBrouillon',
         cacheThreadId: fil.id,
         thread: {
           titre: fil.titre,
-          corps: fil.apercu,
-          extraitSeul: true,
+          corps: question,
           langue: langue
         }
       });
@@ -2670,7 +2717,8 @@ async function executerPreGenerationListe() {
       statut.className = 'pe-statut-liste';
       statut.textContent = (generes + dejaEnCache.length) + ' / ' + eligibles.length + ' ' +
         libelleUi('badgeDraftReady', 'brouillon prêt') +
-        (ignores > 0 ? ' (' + ignores + ' exclu(s))' : '') + mentionSansExtrait;
+        (ignores > 0 ? ' (' + ignores + ' exclu(s))' : '') +
+        (sansTexte ? ' — ' + sansTexte + ' ' + libelleUi('pregenNoExcerpt', 'sans texte lisible') : '');
     }
   } finally {
     preGenerationEnCours = false;

@@ -38,6 +38,7 @@ function monterConsoleListeEtFil() {
       id: '5007',
       titre: 'Fiche établissement suspendue',
       texte: 'Bonjour,\n\nVoici le brouillon déjà en cache pour la fiche.',
+      extraitSeul: false,
       creeLe: Date.now() - (1 * 3600 * 1000)
     },
     brouillon_cache_5099: {
@@ -194,6 +195,12 @@ function monterConsoleListeEtFil() {
     if (s.includes('[contenteditable="true"]')) {
       return el.isContentEditable || el.getAttribute('contenteditable') === 'true';
     }
+    const balise = s.match(/^([a-z][a-z-]*)(?:\.([\w-]+))?$/);
+    if (balise) {
+      return el.tagName === balise[1].toUpperCase() &&
+        (!balise[2] || String(el.className || '').split(/\s+/).concat(el._classes).indexOf(balise[2]) !== -1);
+    }
+    if (s === '[role="listitem"]' || s === '[role="checkbox"]') return el.getAttribute('role') === s.slice(7, -2);
     if (s === '[role="dialog"]') return el.getAttribute('role') === 'dialog';
     if (s === '[role="textbox"]') return el.getAttribute('role') === 'textbox';
     if (s === '[role="button"]') return el.getAttribute('role') === 'button';
@@ -243,7 +250,39 @@ function monterConsoleListeEtFil() {
     lien.textContent = titre;
 
     ligne.appendChild(lien);
-    ligne.innerText = titre + (detailOuBadge ? '\n' + detailOuBadge : '');
+    // Comme la vraie Console : le texte de la question n'existe qu'une fois la ligne dépliée,
+    // et le texte d'une ligne repliée contient les noms de ses icônes
+    const etoile = creerElement('DIV');
+    etoile.setAttribute('role', 'checkbox');
+    const bouton = creerElement('DIV');
+    bouton.className = 'expand-button';
+    [[etoile, 'star_border', 'ETOILE_'], [bouton, 'expand_more', 'FLECHE_']].forEach(([parent, nom, trace]) => {
+      const icone = creerElement('I');
+      icone.textContent = nom;
+      icone._surveilleGoogle = true;
+      icone._nomTrace = trace + id;
+      parent.appendChild(icone);
+      ligne.appendChild(parent);
+    });
+    ligne._question = 'Texte complet de la question ' + id + '.';
+    bouton._enfants[0].addEventListener('click', () => {
+      if (ligne.classList.contains('deplie-test')) {
+        ligne.classList.remove('deplie-test');
+        ligne.querySelector('.expanded').remove();
+        return;
+      }
+      ligne.classList.add('deplie-test');
+      const panneau = creerElement('DIV');
+      panneau.className = 'expanded';
+      ligne.appendChild(panneau);
+      setTimeout(() => {
+        const corps = creerElement('EC-SAFE-HTML');
+        corps.className = 'body';
+        corps.innerText = ligne._question;
+        panneau.appendChild(corps);
+      }, 3);
+    });
+    ligne.innerText = 'star_border\n' + titre + (detailOuBadge ? '\n' + detailOuBadge : '') + '\nexpand_more';
     conteneurListe.appendChild(ligne);
     return ligne;
   }
@@ -347,7 +386,7 @@ function monterConsoleListeEtFil() {
           if (msg.action === 'genererBrouillon') {
             enVol++;
             if (enVol > maxConcurrenceObservee) maxConcurrenceObservee = enVol;
-            appelsGeneration.push({ extraitSeul: msg.thread.extraitSeul, id: msg.cacheThreadId, ts: Date.now(), titre: msg.thread.titre });
+            appelsGeneration.push({ corps: msg.thread.corps, id: msg.cacheThreadId, ts: Date.now(), titre: msg.thread.titre });
             setTimeout(() => {
               enVol--;
               const brouillon = 'Bonjour,\n\nBrouillon généré pour le fil ' + msg.cacheThreadId + '.';
@@ -356,6 +395,7 @@ function monterConsoleListeEtFil() {
                   id: msg.cacheThreadId,
                   titre: msg.thread.titre,
                   texte: brouillon,
+                  extraitSeul: false,
                   creeLe: Date.now()
                 };
               }
@@ -466,8 +506,24 @@ function monterConsoleListeEtFil() {
       (v) => v === true);
   });
 
-  check('aucun clic sur un lien ou bouton Google pendant toute la pré-génération F5 (§8.2)',
-    app.journalActionsGoogle.length, (n) => n === 0);
+  check('seules les flèches des fils à préparer sont actionnées, pour déplier puis replier (§8.2)',
+    app.journalActionsGoogle.map((a) => a.cible).join(),
+    (s) => s === 'FLECHE_5001,FLECHE_5001,FLECHE_5006,FLECHE_5006,FLECHE_5099,FLECHE_5099');
+  check('toutes les lignes sont repliées', app.documentSimule.querySelectorAll('.expanded').length, (n) => n === 0);
+  check('l\'IA reçoit la question entière', app.appelsGeneration.map((a) => a.corps).join('|'),
+    (s) => s === 'Texte complet de la question 5001.|Texte complet de la question 5006.|Texte complet de la question 5099.');
+  app.journalActionsGoogle.length = 0;
+
+  ['.expand-button', '[role="checkbox"]', 'a[href*="/thread/"]'].forEach((sel) => {
+    const el = app.conteneurListe.querySelector(sel);
+    const cible = sel.startsWith('a') ? el : el._enfants[0];
+    let bloque = false;
+    try { app.ctx.PE_SELECTEURS.cliquerFlecheLigneSeulement(cible); } catch (e) { bloque = /anti-publication/.test(e.message); }
+    check((sel === '.expand-button' ? 'flèche autorisée' : 'barrière : clic refusé') + ' (' + sel + ')',
+      bloque, (v) => v === (sel !== '.expand-button'));
+  });
+  app.ctx.PE_SELECTEURS.cliquerFlecheLigneSeulement(app.conteneurListe.querySelector('.expand-button')._enfants[0]);
+  app.journalActionsGoogle.length = 0;
 
   console.log('\n3. Ouverture d\'un fil préparé : « Insérer le brouillon préparé » sans nouvel appel IA (F5 & §8.2)');
   const nbAppelsAvantOuverture = app.appelsGeneration.length;
@@ -543,16 +599,32 @@ function monterConsoleListeEtFil() {
     check('pastille retirée quand la ligne affiche un autre fil', !!doc.getElementById('pe-ready-pill-5007'), (v) => v === false);
   }
 
-  console.log('\n5. Ligne sans extrait de la question : pas de brouillon sur le seul titre');
+  console.log('\n5. Question sans texte lisible : pas de brouillon sur le seul titre');
   {
     const liste = monterConsoleListeEtFil();
     const ligne = liste.conteneurListe._enfants[0];
-    ligne.innerText = 'Compte Gmail piraté cette nuit\nil y a 2 h\n0 réponse';
+    ligne._question = '';
     liste.ctx.initTracker();
     const b = await liste.ctx.executerPreGenerationListe();
-    check('5001, sans extrait, n\'est pas préparé', liste.appelsGeneration.map((a) => a.id).join(','), (s) => s === '5006,5099');
+    check('5001, sans texte, n\'est pas préparé', liste.appelsGeneration.map((a) => a.id).join(','), (s) => s === '5006,5099');
     check('compté comme ignoré', b.ignores, (n) => n === 5);
-    check('l\'IA est prévenue qu\'elle ne lit qu\'un extrait', liste.appelsGeneration.every((a) => a.extraitSeul === true), (v) => v === true);
+    check('sa ligne est repliée malgré tout', liste.documentSimule.querySelectorAll('.expanded').length, (n) => n === 0);
+
+    const ouverte = monterConsoleListeEtFil();
+    const premiere = ouverte.conteneurListe._enfants[0];
+    premiere.querySelector('.expand-button')._enfants[0].click();
+    await new Promise((r) => setTimeout(r, 15));
+    ouverte.ctx.initTracker();
+    await ouverte.ctx.executerPreGenerationListe();
+    check('la question d\'une ligne déjà dépliée est lue', ouverte.appelsGeneration[0].corps, (t) => t === 'Texte complet de la question 5001.');
+    check('une ligne que vous aviez dépliée le reste', !!premiere.querySelector('.expanded'), (v) => v === true);
+
+    const ancien = monterConsoleListeEtFil();
+    delete ancien.localStore.brouillon_cache_5007.extraitSeul;
+    ancien.ctx.initTracker();
+    await ancien.ctx.executerPreGenerationListe();
+    check('un ancien brouillon tiré du seul titre est refait',
+      ancien.appelsGeneration.some((a) => a.id === '5007'), (v) => v === true);
   }
 
   console.log('\n6. Veille : questions sans réponse apparues depuis le dernier passage');
