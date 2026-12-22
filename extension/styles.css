@@ -358,13 +358,13 @@
 .pe-barre-liste {
   pointer-events: auto;
   box-sizing: border-box;
-  max-width: min(440px, calc(100vw - 48px));
+  /* Aussi étroite que son bouton : en ligne, le moindre message l'étirait sur la liste */
+  width: min-content;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
-  padding: 8px 14px;
+  padding: 10px 12px;
   border-radius: 18px;
   background-color: #ffffff;
   border: 1px solid #dadce0;
@@ -378,8 +378,14 @@
   color: #e8eaed;
 }
 
+.pe-barre-liste .pe-btn-action {
+  justify-content: center;
+}
+
 .pe-statut-liste {
   font-size: 12.5px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
   color: #5f6368;
   font-weight: 500;
 }
@@ -387,7 +393,7 @@
 /* Un statut vide annule son espacement. Pas de `display: none` : les lecteurs d'écran
    n'annonceraient plus son premier message. */
 .pe-statut-liste:empty {
-  margin-left: -10px;
+  margin: -8px 0 0;
 }
 
 .pe-sombre .pe-barre-liste .pe-statut-liste:not(.pe-statut-erreur) {

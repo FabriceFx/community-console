@@ -169,6 +169,7 @@ check('un conteneur unique est positionné', (css.match(/position:\s*fixed/g) ||
 check('ancrage en bas, plus en haut',       css, t => /#pe-tracker-dock\s*\{[^}]*bottom:/.test(t) && !/top:/.test(t));
 check('le bouton rond de la console est dégagé', css, t => /bottom:\s*96px/.test(t));
 check('z-index modéré, une boîte de dialogue peut passer devant', css, t => !/z-index:\s*999999/.test(t) && /z-index:\s*9000/.test(t));
+check('la barre de liste garde la largeur de son bouton, quel que soit le message', css, t => /\n\.pe-barre-liste\s*\{[^}]*width:\s*min-content[^}]*flex-direction:\s*column/.test(t));
 check('les états définissent fond ET texte', css, t => /pe-etat-succes\s*\{[^}]*background-color[^}]*color:/.test(t));
 check('la variante sombre passe par une classe, pas par le système', css, t => !/@media[^{]*prefers-color-scheme[^{]*\{/.test(t) && t.includes('.pe-sombre'));
 
