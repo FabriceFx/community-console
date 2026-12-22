@@ -2398,16 +2398,24 @@ function extraireFilsVisiblesDeLaListe() {
   const dejaVus = {};
   const fils = [];
 
+  const horsListe = globalThis.PE_SELECTEURS.SELECTEURS.horsListeFils;
+
   liens.forEach((lien) => {
-    if (!estVisible(lien)) return;
+    if (!estVisible(lien) || lien.closest(horsListe)) return;
     const href = (lien.getAttribute && lien.getAttribute('href')) || lien.href || '';
     const id = extracteurId(href);
+    // Pastille d'un fil précédemment affiché sur cette ligne, que la Console a réemployée
+    Array.from(lien.querySelectorAll('.pe-pastille-pret'))
+      .forEach((p) => { if (p.id !== 'pe-ready-pill-' + id) p.remove(); });
     if (!id || dejaVus[id]) return;
     dejaVus[id] = true;
 
     const ligne = trouverConteneurLigneFil(lien, id, extracteurId);
-    const titre = String(lien.innerText || lien.textContent || '').trim();
-    const texteLigne = String((ligne && (ligne.innerText || ligne.textContent)) || titre).trim();
+    // Notre pastille est dans le lien : sans ce retrait, son texte passerait pour le titre
+    const pastille = lien.querySelector('.pe-pastille-pret');
+    const sansPastille = (t) => String(t || '').replace(pastille ? pastille.textContent : '', '').trim();
+    const titre = sansPastille(lien.innerText || lien.textContent);
+    const texteLigne = sansPastille(ligne && (ligne.innerText || ligne.textContent)) || titre;
     const attributs = lireIndicesAttributsLigne(ligne);
 
     const exclusion = evaluateur({
@@ -2427,6 +2435,7 @@ function extraireFilsVisiblesDeLaListe() {
       apercu: apercu,
       texteLigne: texteLigne,
       ligne: ligne,
+      lien: lien,
       exclusion: exclusion
     });
   });
@@ -2435,20 +2444,28 @@ function extraireFilsVisiblesDeLaListe() {
 }
 
 /**
- * Pose la pastille « brouillon prêt » sur la ligne d'un fil dans la liste, sans doublon (F5).
- * @param {HTMLElement} ligne
+ * Pose la pastille « brouillon prêt » à côté du titre d'un fil dans la liste, sans doublon (F5).
+ * En fin de ligne, elle tombait sous le bloc de la Console, entre deux questions.
+ * @param {HTMLElement} lien Le lien du fil, qui contient son titre
  * @param {string} idFil
  */
-function poserPastilleBrouillonPret(ligne, idFil) {
-  if (!ligne) return;
+function poserPastilleBrouillonPret(lien, idFil) {
+  // La page a pu changer pendant la lecture du cache ou la génération : la Console
+  // réemploie ses lignes, et ce lien peut désormais mener à un autre fil.
+  const idActuel = lien ? globalThis.PE_MODELES.extraireIdFilUrl(lien.getAttribute('href') || lien.href || '') : '';
+  if (idActuel !== String(idFil)) return;
+
+  const ancre = lien.querySelector(globalThis.PE_SELECTEURS.SELECTEURS.zoneTitreLigne) || lien;
   const idBadge = 'pe-ready-pill-' + idFil;
-  if (document.getElementById(idBadge)) return;
+  const existante = document.getElementById(idBadge);
+  if (existante && existante.parentElement === ancre) return;
+  if (existante) existante.remove();
 
   const pastille = document.createElement('span');
   pastille.id = idBadge;
   pastille.className = 'pe-pastille-pret';
   pastille.textContent = '✓ ' + libelleUi('badgeDraftReady', 'brouillon prêt');
-  ligne.appendChild(pastille);
+  ancre.appendChild(pastille);
 }
 
 /**
@@ -2469,7 +2486,7 @@ async function synchroniserPastillesDepuisCache(fils) {
     const entree = await lireCacheLocalFil(fils[i].id);
     if (entree && entree.texte) {
       prets.push(fils[i].id);
-      poserPastilleBrouillonPret(fils[i].ligne, fils[i].id);
+      poserPastilleBrouillonPret(fils[i].lien, fils[i].id);
     }
   }
   return prets;
@@ -2632,7 +2649,7 @@ async function executerPreGenerationListe() {
         }
       } else {
         generes++;
-        poserPastilleBrouillonPret(fil.ligne, fil.id);
+        poserPastilleBrouillonPret(fil.lien, fil.id);
       }
 
       if (i < aGenerer.length - 1 && !arretPreGenerationDemande) {

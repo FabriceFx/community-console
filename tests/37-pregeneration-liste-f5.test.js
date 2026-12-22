@@ -134,6 +134,11 @@ function monterConsoleListeEtFil() {
       },
       get parentElement() { return this._parent; },
       get parentNode() { return this._parent; },
+      closest(sel) {
+        const parties = sel.split(',');
+        for (let n = this; n; n = n._parent) if (parties.some((p) => correspond(n, p))) return n;
+        return null;
+      },
       querySelectorAll(sel) { return chercher(this, sel); },
       querySelector(sel) { return chercher(this, sel)[0] || null; }
     };
@@ -189,6 +194,7 @@ function monterConsoleListeEtFil() {
     if (s.includes('[contenteditable="true"]')) {
       return el.isContentEditable || el.getAttribute('contenteditable') === 'true';
     }
+    if (s === '[role="dialog"]') return el.getAttribute('role') === 'dialog';
     if (s === '[role="textbox"]') return el.getAttribute('role') === 'textbox';
     if (s === '[role="button"]') return el.getAttribute('role') === 'button';
     if (s.startsWith('[') && s.endsWith(']') && !s.includes('=')) {
@@ -502,6 +508,39 @@ function monterConsoleListeEtFil() {
     check('seuls les fils sans réponse de votre part sont préparés',
       liste.appelsGeneration.map((a) => a.id).join(','), (s) => s === '5006,5099');
     check('fils répondus comptés comme ignorés', b.ignores, (n) => n === 6);
+  }
+
+  console.log('\n4 bis. Emplacement de la pastille');
+  {
+    const liste = monterConsoleListeEtFil();
+    const doc = liste.documentSimule;
+    const lien = liste.conteneurListe._enfants.map((l) => l._enfants[0]).find((a) => a.getAttribute('href').endsWith('/5007'));
+    const zone = doc.createElement('DIV');
+    zone.className = 'title';
+    lien.appendChild(zone);
+
+    // Notification ouverte citant le même fil, lue avant la liste
+    const panneau = doc.createElement('DIV');
+    panneau.setAttribute('role', 'dialog');
+    const cite = doc.createElement('A');
+    cite.setAttribute('href', '/s/community/forum/553472/thread/5007');
+    cite.textContent = 'Fiche établissement suspendue';
+    panneau.appendChild(cite);
+    doc.body.insertBefore(panneau, liste.conteneurListe);
+
+    liste.ctx.initTracker();
+    await new Promise((r) => setTimeout(r, 25));
+    const pastille = doc.getElementById('pe-ready-pill-5007');
+    check('pastille dans la zone de titre de la ligne, pas dans la notification', !!pastille && pastille.parentElement === zone, (v) => v === true);
+
+    lien.innerText = 'Fiche établissement suspendue\n' + pastille.textContent;
+    check('texte de la pastille absent du titre lu',
+      liste.ctx.extraireFilsVisiblesDeLaListe().find((f) => f.id === '5007').titre, (t) => t === 'Fiche établissement suspendue');
+
+    lien.setAttribute('href', '/s/community/forum/553472/thread/6000');
+    liste.ctx.initTracker();
+    await new Promise((r) => setTimeout(r, 25));
+    check('pastille retirée quand la ligne affiche un autre fil', !!doc.getElementById('pe-ready-pill-5007'), (v) => v === false);
   }
 
   console.log('\n5. Ligne sans extrait de la question : pas de brouillon sur le seul titre');

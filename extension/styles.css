@@ -400,6 +400,9 @@
 
 .pe-pastille-pret {
   display: inline-flex;
+  /* Dans la zone de titre de la Console : c'est le titre qui se tronque, pas la pastille */
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 4px;
   margin: 0 0 0 8px;

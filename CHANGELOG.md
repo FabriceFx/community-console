@@ -4,6 +4,7 @@ Toutes les modifications notables apportées à ce projet sont documentées dans
 
 ## [Non publié]
 
+- **Pastille « ✓ brouillon prêt » à côté du titre de la question** : elle s'affichait entre deux lignes de la liste, et parfois dans le panneau de notifications. Elle ne reste plus sur une ligne que la Console réemploie pour un autre fil.
 - **« ⚡ Préparer les brouillons » toujours au même endroit** : la barre reste en bas à droite de l'écran, comme les boutons d'un fil. Insérée dans la liste de Google, elle changeait de place selon la page. Elle n'apparaît plus sur les profils.
 - **Veille des questions sans réponse** : après chaque actualisation de la liste, celles que vous n'avez pas encore vues sont comptées dans la barre et le titre de l'onglet, et repérées dans la liste. Les fils déjà répondus, verrouillés, guides et vidéos sont écartés.
 - **Un brouillon disponible n'est plus régénéré** : le fil propose de l'insérer sans nouvel appel à l'IA, et « Régénérer » n'apparaît qu'ensuite. Les brouillons générés dans un fil sont désormais conservés 48 h, y compris si l'on change de fil avant la fin.

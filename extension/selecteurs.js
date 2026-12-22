@@ -87,6 +87,12 @@
     // Liste des fils (F5 – Pré-génération depuis les résultats « Aucune réponse »)
     liensFilListe: 'a[href*="/thread/"]',
 
+    // Panneaux superposés (notifications…) : ils citent des fils sans être la liste
+    horsListeFils: '[role="dialog"], ec-notification-card-content',
+
+    // Zone du titre dans une ligne, où la Console pose ses propres badges
+    zoneTitreLigne: '.title',
+
     lignesFilListe: [
       '[role="listitem"]',
       '.scTailwindThreadListThreadrowroot',
