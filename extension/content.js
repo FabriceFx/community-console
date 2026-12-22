@@ -1307,6 +1307,22 @@ function retirerDock() {
 }
 
 /**
+ * Retire ce qui n'a de sens que sur un fil, sans toucher à la barre de liste : elle partage
+ * le dock, et le supprimer à chaque mutation effacerait sa progression et « Arrêter ».
+ */
+function retirerBoutonsDeFil() {
+  if (!document.getElementById('pe-list-pregen-bar')) {
+    retirerDock();
+    return;
+  }
+  // Une analyse lancée sur le fil peut poser son bouton après le retour à la liste
+  ['pe-tracker-btn', 'pe-followup-btn', 'pe-draft-toolbar'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  });
+}
+
+/**
  * Retire la barre de pré-génération de la liste des fils lorsqu'on quitte la liste.
  */
 function retirerBarreListePreGeneration() {
@@ -2762,12 +2778,17 @@ function marquerQuestionsVues() {
 }
 
 /**
- * Injecte la barre « Préparer les brouillons » en tête de liste lorsqu'une liste de fils
- * est affichée à l'écran, et synchronise les pastilles existantes (F5).
- * Ne pose rien si la page ne contient aucun fil (profil, paramètres, page vide).
+ * Affiche la barre « Préparer les brouillons » lorsqu'une liste de fils est à l'écran, et
+ * synchronise les pastilles existantes (F5).
+ * Ne pose rien si la page ne contient aucun fil (paramètres, page vide), ni sur un profil :
+ * les fils qu'il cite sont l'activité d'une personne, pas des questions à traiter.
+ *
+ * La barre est ancrée à l'écran par le dock, hors de la liste. Insérée avant la première ligne, elle
+ * suivait la structure de chaque page de Google et changeait de place de l'une à l'autre.
  */
 function initialiserPreGenerationListe() {
-  const fils = extraireFilsVisiblesDeLaListe();
+  const surProfil = /\/(user|profile)\//.test(window.location.pathname);
+  const fils = surProfil ? [] : extraireFilsVisiblesDeLaListe();
   if (!fils.length) {
     retirerBarreListePreGeneration();
     return;
@@ -2780,14 +2801,9 @@ function initialiserPreGenerationListe() {
     return;
   }
 
-  const premiereLigne = fils[0].ligne;
-  const conteneurListe = (premiereLigne && premiereLigne.parentElement) ? premiereLigne.parentElement : null;
-  if (!conteneurListe) return;
-
   const barre = document.createElement('div');
   barre.id = 'pe-list-pregen-bar';
   barre.className = 'pe-barre-liste';
-  accorderAuTheme_(barre);
 
   const btnPregen = document.createElement('button');
   btnPregen.id = 'pe-pregen-btn';
@@ -2826,11 +2842,7 @@ function initialiserPreGenerationListe() {
   nouvelles.setAttribute('role', 'status');
   barre.appendChild(nouvelles);
 
-  if (typeof conteneurListe.insertBefore === 'function') {
-    conteneurListe.insertBefore(barre, premiereLigne);
-  } else {
-    conteneurListe.appendChild(barre);
-  }
+  obtenirDock().appendChild(barre);
 
   surveillerQuestions(fils);
 }
@@ -3186,7 +3198,7 @@ function initTracker() {
   if (!window.location.pathname.includes('/thread/')) {
     // Hors d'un fil ouvert : retirer les boutons de fil, et proposer F5 uniquement si
     // la page affiche une liste de fils visibles.
-    retirerDock();
+    retirerBoutonsDeFil();
     initialiserPreGenerationListe();
     return;
   }

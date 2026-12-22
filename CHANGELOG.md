@@ -4,6 +4,7 @@ Toutes les modifications notables apportées à ce projet sont documentées dans
 
 ## [Non publié]
 
+- **« ⚡ Préparer les brouillons » toujours au même endroit** : la barre reste en bas à droite de l'écran, comme les boutons d'un fil. Insérée dans la liste de Google, elle changeait de place selon la page. Elle n'apparaît plus sur les profils.
 - **Veille des questions sans réponse** : après chaque actualisation de la liste, celles que vous n'avez pas encore vues sont comptées dans la barre et le titre de l'onglet, et repérées dans la liste. Les fils déjà répondus, verrouillés, guides et vidéos sont écartés.
 - **Un brouillon disponible n'est plus régénéré** : le fil propose de l'insérer sans nouvel appel à l'IA, et « Régénérer » n'apparaît qu'ensuite. Les brouillons générés dans un fil sont désormais conservés 48 h, y compris si l'on change de fil avant la fin.
 - **Actualisation automatique de la page du forum** : toutes les 10 minutes par défaut, réglable dans les options (0 pour désactiver). Elle attend 2 minutes sans activité et n'a jamais lieu pendant un traitement ou tant que l'éditeur contient du texte.

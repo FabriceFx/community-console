@@ -354,13 +354,16 @@
   margin: 10px 0 0 0;
 }
 
-/* F5 – Barre « Préparer les brouillons » sur la liste des fils et pastilles */
+/* F5 – Barre « Préparer les brouillons », posée dans #pe-tracker-dock, et pastilles */
 .pe-barre-liste {
+  pointer-events: auto;
+  box-sizing: border-box;
+  max-width: min(440px, calc(100vw - 48px));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin: 10px 0;
+  margin: 0;
   padding: 8px 14px;
   border-radius: 18px;
   background-color: #ffffff;
@@ -369,7 +372,6 @@
   font-family: 'Google Sans', Roboto, Arial, sans-serif;
 }
 
-.pe-barre-liste.pe-sombre,
 .pe-sombre .pe-barre-liste {
   background-color: #292a2d;
   border-color: #5f6368;
@@ -382,7 +384,13 @@
   font-weight: 500;
 }
 
-.pe-barre-liste.pe-sombre .pe-statut-liste {
+/* Un statut vide annule son espacement. Pas de `display: none` : les lecteurs d'écran
+   n'annonceraient plus son premier message. */
+.pe-statut-liste:empty {
+  margin-left: -10px;
+}
+
+.pe-sombre .pe-barre-liste .pe-statut-liste:not(.pe-statut-erreur) {
   color: #9aa0a6;
 }
 

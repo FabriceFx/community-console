@@ -412,6 +412,23 @@ function monterConsoleListeEtFil() {
 
   check('bouton « Préparer les brouillons » injecté sur la liste',
     !!app.documentSimule.getElementById('pe-pregen-btn'), (v) => v === true);
+  const barreInitiale = app.documentSimule.getElementById('pe-list-pregen-bar');
+  check('barre posée dans le dock, hors de la liste de Google',
+    barreInitiale.parentElement.id, (id) => id === 'pe-tracker-dock');
+  app.ctx.obtenirDock().appendChild(Object.assign(app.documentSimule.createElement('button'), { id: 'pe-followup-btn' }));
+  app.ctx.initTracker();
+  check('barre conservée telle quelle quand la page change',
+    app.documentSimule.getElementById('pe-list-pregen-bar') === barreInitiale, (v) => v === true);
+  check('bouton de fil arrivé en retard retiré de la liste',
+    !!app.documentSimule.getElementById('pe-followup-btn'), (v) => v === false);
+  {
+    const profil = monterConsoleListeEtFil();
+    profil.emplacement.pathname = '/s/community/user/123';
+    profil.emplacement.href = 'https://support.google.com/s/community/user/123';
+    profil.ctx.initTracker();
+    check('aucune barre sur un profil, même s\'il cite des fils',
+      profil.documentSimule.getElementById('pe-list-pregen-bar'), (v) => v === null);
+  }
   check('fil 5007 déjà en cache (< 48 h) affiche d\'emblée sa pastille « brouillon prêt »',
     !!app.documentSimule.getElementById('pe-ready-pill-5007'), (v) => v === true);
   check('fil 5099 expiré (> 48 h) est purgé du cache et n\'a pas de pastille',
