@@ -2,7 +2,7 @@
 
 Toutes les modifications notables apportées à ce projet sont documentées dans ce fichier.
 
-## [Non publié]
+## [1.19.0] - 2026-12-22
 
 - **« Préparer les brouillons » lit enfin la question entière** : l'IA ne recevait que le titre, les noms d'icônes de la ligne étant pris pour un extrait. Chaque ligne est désormais dépliée, lue, puis repliée. Une question sans texte lisible est ignorée, et les brouillons préparés auparavant depuis la liste sont écartés.
 - **Règle anti-publication (`extension/selecteurs.js`)** : la flèche qui déplie une ligne rejoint « Répondre » parmi les seuls éléments de Google que l'extension peut actionner. Étoile, case à cocher et tout autre bouton restent bloqués.
