@@ -114,7 +114,7 @@ Une mise à jour qui ajoute une portée OAuth (c'est le cas de la v1.14.0, avec 
 ---
 
 ### 💡 Utilisation
-1. **Depuis la liste des fils (« Aucune réponse »)** : cliquez sur **« ⚡ Préparer les brouillons »** pour pré-générer séquentiellement les brouillons des questions ouvertes visibles (en ignorant automatiquement les guides, vidéos, fils verrouillés et fils déjà répondus par un expert). Chaque ligne est dépliée un instant pour lire la question entière, puis repliée ; un fil non lu le reste. Une pastille **« ✓ brouillon prêt »** s'affiche sur chaque ligne prête.
+1. **Depuis la liste des fils (« Aucune réponse »)** : cliquez sur **« ⚡ Préparer les brouillons »** pour pré-générer séquentiellement les brouillons des questions ouvertes visibles (en ignorant automatiquement les guides, vidéos, fils verrouillés et questions ayant déjà reçu une réponse, quel qu'en soit l'auteur). Chaque ligne est dépliée un instant pour lire la question entière, puis repliée ; un fil non lu le reste. Une pastille **« ✓ brouillon prêt »** s'affiche sur chaque ligne prête.
 2. **Dans un fil** : cliquez sur **« ⚡ Insérer le brouillon préparé »** (instantané, sans appel réseau) ou sur **« ⚡ Brouillon rapide »** (ou choisissez l'une des **« 📋 Réponses types »** / `Alt+1` à `Alt+6`).
 3. L'extension ouvre l'éditeur via **Répondre** et y dépose le texte. **Rien n'est jamais publié automatiquement** : la relecture et le clic sur **Publier** restent exclusivement les vôtres.
 

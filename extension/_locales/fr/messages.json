@@ -173,6 +173,7 @@
   "errTruncated": { "message": "Brouillon incomplet : le modèle a atteint sa limite de longueur. Rien n'a été inséré, relancez la génération." },
   "warnThreadChanged": { "message": "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré, il vous attend sur le fil d'origine." },
   "confirmTitleOnly": { "message": "Le texte de la question n'a pas pu être lu sur cette page.\n\nGénérer quand même un brouillon à partir du seul titre ?" },
+  "pregenNothing": { "message": "Aucune question sans réponse à préparer" },
   "pregenNoExcerpt": { "message": "sans texte lisible" },
   "errInternalLeak": { "message": "Brouillon écarté : l'IA y disait au demandeur que son message était incomplet. Relancez « Brouillon rapide » depuis le fil." },
   "warnReloadPage": { "message": "L'extension a été mise à jour : rechargez cette page (copiez d'abord votre texte en cours, s'il y en a un)." },

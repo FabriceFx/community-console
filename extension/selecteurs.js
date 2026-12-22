@@ -102,6 +102,11 @@
     ligneDepliee: '.expanded',
     corpsLigneDepliee: 'ec-safe-html.body',
 
+    // Compteurs d'une ligne : une réponse suggérée ou recommandée y remplace le mot
+    // « réponse » par une icône
+    compteursLigne: 'ec-thread-counts',
+    reponseSignalee: '.suggested-answers, .suggested-icon, .recommended-icon',
+
     lignesFilListe: [
       '[role="listitem"]',
       '.scTailwindThreadListThreadrowroot',

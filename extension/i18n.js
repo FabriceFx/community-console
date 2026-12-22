@@ -74,6 +74,7 @@
       newUnanswered: "question(s) sans réponse pas encore vue(s)",
       warnThreadChanged: "Vous avez changé de fil pendant la génération : le brouillon n'a pas été inséré, il vous attend sur le fil d'origine.",
       confirmTitleOnly: "Le texte de la question n'a pas pu être lu sur cette page.\n\nGénérer quand même un brouillon à partir du seul titre ?",
+      pregenNothing: "Aucune question sans réponse à préparer",
       pregenNoExcerpt: "sans texte lisible"
     },
     en: {
@@ -143,6 +144,7 @@
       newUnanswered: "unanswered question(s) not seen yet",
       warnThreadChanged: "You switched threads during generation: the draft was not inserted; it is waiting on the original thread.",
       confirmTitleOnly: "The question text could not be read on this page.\n\nGenerate a draft from the title only?",
+      pregenNothing: "No unanswered question to prepare",
       pregenNoExcerpt: "without readable text"
     }
   };

@@ -2375,6 +2375,26 @@ function lireIndicesAttributsLigne(ligne) {
 }
 
 /**
+ * Indique si une ligne de la liste annonce au moins une réponse, quel qu'en soit l'auteur.
+ * Les compteurs font foi : un titre peut lui-même contenir « 2 réponses ».
+ * Une ligne repliée n'affiche parfois que ses votes ou ses vues ; le nombre de réponses
+ * n'apparaît alors qu'une fois la ligne dépliée.
+ *
+ * @param {HTMLElement} ligne
+ * @param {string} texteLigne Texte de repli si la ligne n'a pas de compteurs
+ * @returns {boolean}
+ */
+function ligneADejaUneReponse(ligne, texteLigne) {
+  const { compteursLigne, reponseSignalee } = globalThis.PE_SELECTEURS.SELECTEURS;
+  const compteurs = ligne ? Array.from(ligne.querySelectorAll(compteursLigne)) : [];
+  if (compteurs.some((c) => c.querySelector(reponseSignalee))) return true;
+  const texte = compteurs.length
+    ? compteurs.map((c) => c.innerText || c.textContent || '').join('\n')
+    : String(texteLigne || '');
+  return /(^|[^\d])[1-9]\d*\s*(réponses?|replies|reply|answers?)/i.test(texte.replace(/\u00a0/g, ' '));
+}
+
+/**
  * Extrait tous les fils visibles sur une page de liste de la Console, accompagnés
  * de leur verdict d'éligibilité pour la pré-génération (F5 & §8.8).
  *
@@ -2435,6 +2455,7 @@ function extraireFilsVisiblesDeLaListe() {
       texteLigne: texteLigne,
       ligne: ligne,
       lien: lien,
+      repondue: ligneADejaUneReponse(ligne, texteLigne),
       exclusion: exclusion
     });
   });
@@ -2456,9 +2477,13 @@ function poserPastilleBrouillonPret(lien, idFil) {
 
   const ancre = lien.querySelector(globalThis.PE_SELECTEURS.SELECTEURS.zoneTitreLigne) || lien;
   const idBadge = 'pe-ready-pill-' + idFil;
-  const existante = document.getElementById(idBadge);
-  if (existante && existante.parentElement === ancre) return;
-  if (existante) existante.remove();
+  // Une seule pastille par ligne et par fil : la Console déplace et réemploie ses lignes,
+  // et `getElementById` ne verrait que la première de deux pastilles jumelles.
+  const presentes = Array.from(document.querySelectorAll('.pe-pastille-pret'))
+    .filter((p) => p.id === idBadge || p.closest('a') === lien);
+  const conservee = presentes.find((p) => p.id === idBadge && p.parentElement === ancre);
+  presentes.forEach((p) => { if (p !== conservee) p.remove(); });
+  if (conservee) return;
 
   const pastille = document.createElement('span');
   pastille.id = idBadge;
@@ -2477,9 +2502,9 @@ async function synchroniserPastillesDepuisCache(fils) {
   const prets = [];
   const repondus = await lireFilsRepondus();
   for (let i = 0; i < fils.length; i++) {
-    if (repondus[fils[i].id]) {
-      const pastille = document.getElementById('pe-ready-pill-' + fils[i].id);
-      if (pastille) pastille.remove();
+    if (repondus[fils[i].id] || fils[i].repondue || fils[i].exclusion.exclu) {
+      Array.from(document.querySelectorAll('.pe-pastille-pret'))
+        .forEach((p) => { if (p.id === 'pe-ready-pill-' + fils[i].id) p.remove(); });
       continue;
     }
     const entree = await lireCacheLocalFil(fils[i].id);
@@ -2555,7 +2580,7 @@ const DELAI_DEPLIAGE_LIGNE_MS = 3000;
  * La ligne est cherchée à cet instant : entre deux générations, la liste a pu être réaffichée.
  *
  * @param {string} idFil
- * @returns {Promise<string>} Le texte de la question, ou '' s'il est introuvable
+ * @returns {Promise<{texte: string, repondue: boolean}>} `texte` vaut '' s'il est introuvable
  */
 async function lireQuestionDepuisListe(idFil) {
   const { SELECTEURS, cliquerFlecheLigneSeulement } = globalThis.PE_SELECTEURS;
@@ -2563,7 +2588,7 @@ async function lireQuestionDepuisListe(idFil) {
   const ligne = fil && fil.lien.closest(SELECTEURS.ligneFil);
   const bouton = ligne && ligne.querySelector(SELECTEURS.boutonDeplierLigne);
   const icone = bouton && bouton.querySelector('i');
-  if (!icone) return '';
+  if (!icone) return { texte: '', repondue: false };
 
   const estDepliee = () => !!ligne.querySelector(SELECTEURS.ligneDepliee);
   const lireCorps = () => {
@@ -2573,6 +2598,7 @@ async function lireQuestionDepuisListe(idFil) {
 
   const deplieeAuDepart = estDepliee();
   let texte = lireCorps();
+  let repondue = false;
   try {
     if (!deplieeAuDepart) cliquerFlecheLigneSeulement(icone);
     const limite = Date.now() + DELAI_DEPLIAGE_LIGNE_MS;
@@ -2580,15 +2606,19 @@ async function lireQuestionDepuisListe(idFil) {
       await new Promise((r) => setTimeout(r, 25));
       texte = lireCorps();
     }
+    // Dépliée, la ligne affiche tous ses compteurs, réponses comprises
+    repondue = ligneADejaUneReponse(ligne, '');
     if (!deplieeAuDepart && estDepliee()) cliquerFlecheLigneSeulement(icone);
   } catch (e) {
     console.warn('Lecture de la question impossible :', e.message);
-    return '';
+    return { texte: '', repondue: false };
   }
 
   // Ligne réemployée pour un autre fil pendant l'attente : ce texte n'est pas le bon
   const idActuel = globalThis.PE_MODELES.extraireIdFilUrl(fil.lien.getAttribute('href') || '');
-  return idActuel === idFil ? texte.slice(0, MAX_CONTENT) : '';
+  return idActuel === idFil
+    ? { texte: texte.slice(0, MAX_CONTENT), repondue: repondue }
+    : { texte: '', repondue: false };
 }
 
 /**
@@ -2608,7 +2638,7 @@ async function executerPreGenerationListe() {
 
   const tousLesFils = extraireFilsVisiblesDeLaListe();
   const repondus = await lireFilsRepondus();
-  const eligibles = tousLesFils.filter((f) => !f.exclusion.exclu && !repondus[f.id]);
+  const eligibles = tousLesFils.filter((f) => !f.exclusion.exclu && !f.repondue && !repondus[f.id]);
   let ignores = tousLesFils.length - eligibles.length;
 
   const dejaEnCache = await synchroniserPastillesDepuisCache(eligibles);
@@ -2617,11 +2647,14 @@ async function executerPreGenerationListe() {
 
   const aGenerer = eligibles.filter((f) => !ensembleCache[f.id]);
   let sansTexte = 0;
+  let dejaRepondues = 0;
 
   if (aGenerer.length === 0) {
     if (statut) {
       statut.className = 'pe-statut-liste';
-      statut.textContent = dejaEnCache.length + ' ' + libelleUi('badgeDraftReady', 'brouillon prêt') +
+      statut.textContent = (dejaEnCache.length
+        ? dejaEnCache.length + ' ' + libelleUi('badgeDraftReady', 'brouillon prêt')
+        : libelleUi('pregenNothing', 'Aucune question sans réponse à préparer')) +
         (ignores > 0 ? ' (' + ignores + ' ignoré(s))' : '');
     }
     return { generes: 0, dejaPrets: dejaEnCache.length, ignores: ignores };
@@ -2657,10 +2690,15 @@ async function executerPreGenerationListe() {
         statut.textContent = (i + 1) + ' / ' + aGenerer.length + ' — ' + fil.titre.slice(0, 48);
       }
 
-      const question = await lireQuestionDepuisListe(fil.id);
+      const { texte: question, repondue } = await lireQuestionDepuisListe(fil.id);
       if (arretPreGenerationDemande) {
         interrompuParUtilisateur = true;
         break;
+      }
+      if (repondue) {
+        dejaRepondues++;
+        ignores++;
+        continue;
       }
       // Un brouillon tiré du seul titre répondrait à côté : la ligne est laissée de côté
       if (!question) {
@@ -2712,10 +2750,10 @@ async function executerPreGenerationListe() {
     if (statut && interrompuParUtilisateur) {
       statut.className = 'pe-statut-liste';
       statut.textContent = '⏹️ ' + libelleUi('pregenStopped', 'Préparation interrompue') +
-        ' (' + (generes + dejaEnCache.length) + ' / ' + eligibles.length + ')';
+        ' (' + (generes + dejaEnCache.length) + ' / ' + (eligibles.length - dejaRepondues) + ')';
     } else if (statut && (!statut.className.includes('pe-statut-erreur'))) {
       statut.className = 'pe-statut-liste';
-      statut.textContent = (generes + dejaEnCache.length) + ' / ' + eligibles.length + ' ' +
+      statut.textContent = (generes + dejaEnCache.length) + ' / ' + (eligibles.length - dejaRepondues) + ' ' +
         libelleUi('badgeDraftReady', 'brouillon prêt') +
         (ignores > 0 ? ' (' + ignores + ' exclu(s))' : '') +
         (sansTexte ? ' — ' + sansTexte + ' ' + libelleUi('pregenNoExcerpt', 'sans texte lisible') : '');
@@ -2749,8 +2787,7 @@ const veilleQuestions = { cle: '', debut: 0, premiereVisite: false, vues: null, 
  * @returns {boolean}
  */
 function estQuestionSansReponse(fil) {
-  return !fil.exclusion.exclu && !veilleQuestions.repondus[fil.id] &&
-    !/(^|[^\d])[1-9]\d*\s*(réponses?|replies|reply|answers?)/i.test(fil.texteLigne.replace(/\u00a0/g, ' '));
+  return !fil.exclusion.exclu && !fil.repondue && !veilleQuestions.repondus[fil.id];
 }
 
 /**

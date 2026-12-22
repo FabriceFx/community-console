@@ -2,6 +2,11 @@
 
 Toutes les modifications notables apportées à ce projet sont documentées dans ce fichier.
 
+## [Non publié]
+
+- **« Préparer les brouillons » ignore les questions qui ont déjà une réponse**, quel qu'en soit l'auteur, y compris une réponse suggérée ou recommandée, que la liste signale par une icône. La veille des questions sans réponse suit la même règle.
+- **Pastille « ✓ brouillon prêt »** : elle n'apparaît plus sur une question répondue, verrouillée ou exclue, et jamais plus d'une fois par ligne. Le brouillon déjà préparé reste proposé dans le fil.
+
 ## [1.19.0] - 2026-12-22
 
 - **« Préparer les brouillons » lit enfin la question entière** : l'IA ne recevait que le titre, les noms d'icônes de la ligne étant pris pour un extrait. Chaque ligne est désormais dépliée, lue, puis repliée. Une question sans texte lisible est ignorée, et les brouillons préparés auparavant depuis la liste sont écartés.

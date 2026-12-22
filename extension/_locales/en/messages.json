@@ -173,6 +173,7 @@
   "errTruncated": { "message": "Incomplete draft: the model hit its length limit. Nothing was inserted, please generate again." },
   "warnThreadChanged": { "message": "You switched threads during generation: the draft was not inserted; it is waiting on the original thread." },
   "confirmTitleOnly": { "message": "The question text could not be read on this page.\n\nGenerate a draft from the title only?" },
+  "pregenNothing": { "message": "No unanswered question to prepare" },
   "pregenNoExcerpt": { "message": "without readable text" },
   "errInternalLeak": { "message": "Draft discarded: the AI told the author their message was incomplete. Run “Quick draft” again from the thread." },
   "warnReloadPage": { "message": "The extension was updated: reload this page (copy any text in progress first)." },

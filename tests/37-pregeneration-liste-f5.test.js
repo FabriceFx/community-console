@@ -667,6 +667,67 @@ function monterConsoleListeEtFil() {
     check('un fil où vous avez répondu n\'est pas annoncé', compteur(repondu), (t) => /^🔔 2 /.test(t) && !repondu.conteneurListe._enfants.some((e) => e.classList && e.classList.contains('pe-ligne-nouvelle') && e.innerText.startsWith('Codes SMS')));
   }
 
+  console.log('\n7. Questions déjà répondues et pastille unique');
+  {
+    const compter = (liste, i, texte, classe) => {
+      const c = liste.documentSimule.createElement('EC-THREAD-COUNTS');
+      c.innerText = texte;
+      if (classe) {
+        const icone = liste.documentSimule.createElement('SPAN');
+        icone.className = classe;
+        c.appendChild(icone);
+      }
+      liste.conteneurListe._enfants[i].appendChild(c);
+    };
+    const liste = monterConsoleListeEtFil();
+    compter(liste, 0, '1 réponse');
+    compter(liste, 5, '1', 'suggested-icon');
+    compter(liste, 6, '1', 'recommended-icon');
+    // Repliée, cette ligne ne montre que ses vues ; ses réponses n'apparaissent que dépliée
+    compter(liste, 7, '5 vues');
+    const fleche = liste.conteneurListe._enfants[7].querySelector('.expand-button')._enfants[0];
+    fleche.addEventListener('click', () => {
+      liste.conteneurListe._enfants[7].querySelector('ec-thread-counts').innerText = '5 vues\n1 réponse';
+    });
+    liste.ctx.initTracker();
+    await liste.ctx.executerPreGenerationListe();
+    check('aucune question répondue n\'est préparée', liste.appelsGeneration.length, (n) => n === 0);
+    check('ni pastille sur une question répondue, même avec un brouillon en cache',
+      liste.documentSimule.querySelectorAll('.pe-pastille-pret').length, (n) => n === 0);
+
+    // Cas « AVIS HORS SUJET » : question répondue portant déjà deux pastilles
+    const lienRepondu = liste.conteneurListe._enfants[6].querySelector('a');
+    [1, 2].forEach(() => {
+      const p = liste.documentSimule.createElement('SPAN');
+      p.className = 'pe-pastille-pret';
+      lienRepondu.appendChild(p);
+      p.id = 'pe-ready-pill-5007';
+    });
+    liste.ctx.initTracker();
+    await new Promise((r) => setTimeout(r, 25));
+    check('deux pastilles sur une question répondue : les deux sont retirées',
+      lienRepondu.querySelectorAll('.pe-pastille-pret').length, (n) => n === 0);
+
+    const titre = monterConsoleListeEtFil();
+    titre.conteneurListe._enfants[0].querySelector('a').innerText = 'J\'ai reçu 2 réponses contradictoires';
+    titre.conteneurListe._enfants[0].innerText = 'J\'ai reçu 2 réponses contradictoires';
+    compter(titre, 0, '3 vues');
+    titre.ctx.initTracker();
+    await titre.ctx.executerPreGenerationListe();
+    check('« 2 réponses » dans un titre n\'écarte pas la question',
+      titre.appelsGeneration.some((a) => a.id === '5001'), (v) => v === true);
+
+    const lien = titre.conteneurListe._enfants[0].querySelector('a');
+    ['pe-ready-pill-5001', 'pe-ready-pill-9999'].forEach((id) => {
+      const jumelle = titre.documentSimule.createElement('SPAN');
+      jumelle.className = 'pe-pastille-pret';
+      lien.appendChild(jumelle);
+      jumelle.id = id;
+    });
+    titre.ctx.poserPastilleBrouillonPret(lien, '5001');
+    check('une seule pastille par ligne', lien.querySelectorAll('.pe-pastille-pret').length, (n) => n === 1);
+  }
+
   console.log('\n' + (fails === 0 ? 'Tous les tests passent.' : fails + ' test(s) en échec.'));
   process.exit(fails ? 1 : 0);
 })();
